@@ -1,21 +1,21 @@
-import { addDays, diffDays, formatLocalDate, gregorianMonthDays } from '../engine/dates';
+import { addDays, diffDays, gregorianMonthDays } from '../engine/dates';
 import type { HijriLookup, LocalDate, Period } from '../engine/types';
+import { gregorianToHijri, hijriMonthLength, hijriToGregorian, type HijriDate } from './umalqura';
 
 /**
- * Hijri dates: Umm al-Qura via Intl, shifted by the user's offset (−2…+2)
- * because local moon sighting often differs from the calculated calendar.
+ * Hijri dates: Umm al-Qura, shifted by the user's offset (−2…+2) because
+ * local moon sighting often differs from the calculated calendar.
  *
- * TODO(phase-0): Hermes on Android may not support the `islamic-umalqura`
- * calendar in Intl. Verify on a device; if unsupported, swap `umalqura()`
- * for a table-based Umm al-Qura library. Everything else in this file
- * only depends on `umalqura()`.
+ * The conversion is pure JS (see ./umalqura.ts and its generated table),
+ * because Hermes on Android may not support Intl's `islamic-umalqura`
+ * calendar. Nothing in this file touches Intl.
  */
 
-export interface HijriDate {
-  year: number;
-  month: number;
-  day: number;
-}
+export type { HijriDate } from './umalqura';
+export { hijriMonthLength } from './umalqura';
+
+/** UI language for month names and labels. */
+export type CalendarLanguage = 'en' | 'ur';
 
 export const HIJRI_OFFSET_MIN = -2;
 export const HIJRI_OFFSET_MAX = 2;
@@ -38,27 +38,71 @@ export const HIJRI_MONTHS = [
 export const RAMADAN = 9;
 export const SHABAN = 8;
 
-let formatter: Intl.DateTimeFormat | null = null;
+/** Urdu names of the Hijri months, in order. */
+export const HIJRI_MONTHS_UR = [
+  'محرم',
+  'صفر',
+  'ربیع الاول',
+  'ربیع الثانی',
+  'جمادی الاول',
+  'جمادی الثانی',
+  'رجب',
+  'شعبان',
+  'رمضان',
+  'شوال',
+  'ذوالقعدہ',
+  'ذوالحجہ',
+] as const;
 
-function umalqura(date: LocalDate): HijriDate {
-  formatter ??= new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
-    timeZone: 'UTC',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  });
-  const [y, m, d] = date.split('-').map(Number);
-  const parts = formatter.formatToParts(new Date(Date.UTC(y, m - 1, d, 12)));
-  const get = (t: string) => parseInt(parts.find((p) => p.type === t)?.value ?? '', 10);
-  return { year: get('year'), month: get('month'), day: get('day') };
+/** English names of the Gregorian months (static, so labels never need Intl). */
+export const GREGORIAN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+/** Urdu names of the Gregorian months. */
+export const GREGORIAN_MONTHS_UR = [
+  'جنوری',
+  'فروری',
+  'مارچ',
+  'اپریل',
+  'مئی',
+  'جون',
+  'جولائی',
+  'اگست',
+  'ستمبر',
+  'اکتوبر',
+  'نومبر',
+  'دسمبر',
+] as const;
+
+/** Name of a Hijri month (1–12) in the given language. */
+export function hijriMonthName(month: number, language: CalendarLanguage = 'en'): string {
+  return (language === 'ur' ? HIJRI_MONTHS_UR : HIJRI_MONTHS)[month - 1];
+}
+
+/** Name of a Gregorian month (1–12) in the given language. */
+export function gregorianMonthName(month: number, language: CalendarLanguage = 'en'): string {
+  return (language === 'ur' ? GREGORIAN_MONTHS_UR : GREGORIAN_MONTHS)[month - 1];
 }
 
 export function clampOffset(offset: number): number {
   return Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(offset)));
 }
 
+/** The Hijri date of a local date, shifted by the user's offset. */
 export function toHijri(date: LocalDate, offset = 0): HijriDate {
-  return umalqura(addDays(date, clampOffset(offset)));
+  return gregorianToHijri(addDays(date, clampOffset(offset)));
 }
 
 /** A lookup bound to an offset, in the shape the engine expects. */
@@ -74,38 +118,19 @@ export function hijriLookup(offset = 0): HijriLookup {
   };
 }
 
-const compare = (a: HijriDate, b: HijriDate) =>
-  a.year - b.year || a.month - b.month || a.day - b.day;
-
-/** The local date on which a Hijri date falls, for the given offset. */
+/**
+ * The local date on which a Hijri date falls, for the given offset.
+ * Throws a RangeError for a day past the end of the month.
+ */
 export function fromHijri(target: HijriDate, offset = 0): LocalDate {
-  // Civil epoch of 1 Muharram 1 AH is 16 July 622 (Julian), JD 1948439.5.
-  const approxDays =
-    (target.year - 1) * 354.36667 + (target.month - 1) * 29.5306 + (target.day - 1);
-  const ms = (1948439.5 + approxDays - 2440587.5) * 86_400_000;
-  let guess = formatLocalDate(new Date(Math.round(ms / 86_400_000) * 86_400_000));
-  for (let i = 0; i < 60; i++) {
-    const h = toHijri(guess, offset);
-    const c = compare(h, target);
-    if (c === 0) return guess;
-    // Jump roughly by the difference, then settle day by day.
-    const diff =
-      (target.year - h.year) * 354 + (target.month - h.month) * 29.5 + (target.day - h.day);
-    const step = Math.abs(diff) > 3 ? Math.round(diff) : Math.sign(diff) || -c;
-    guess = addDays(guess, step);
-  }
-  throw new Error(`Could not resolve Hijri date ${target.year}-${target.month}-${target.day}`);
+  return addDays(hijriToGregorian(target), -clampOffset(offset));
 }
 
+/** Every local date of a Hijri month, in order, for the given offset. */
 export function hijriMonthDays(year: number, month: number, offset = 0): LocalDate[] {
   const start = fromHijri({ year, month, day: 1 }, offset);
-  const days: LocalDate[] = [];
-  for (let d = start; ; d = addDays(d, 1)) {
-    const h = toHijri(d, offset);
-    if (h.month !== month || h.year !== year) break;
-    days.push(d);
-  }
-  return days;
+  const length = hijriMonthLength(year, month);
+  return Array.from({ length }, (_, i) => addDays(start, i));
 }
 
 export type MonthMode = Period['mode'];
@@ -118,24 +143,37 @@ export function periodKeyFor(date: LocalDate, mode: MonthMode, offset = 0): stri
   return `${h.year}-${pad(h.month)}`;
 }
 
+const PERIOD_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/**
+ * The days of the month jar `key` (`2026-12` or `1448-07`). Throws a
+ * RangeError for a malformed key, instead of looping on NaN dates.
+ */
 export function periodFor(key: string, mode: MonthMode, offset = 0): Period {
-  const [y, m] = key.split('-').map(Number);
+  const match = PERIOD_KEY.exec(key);
+  if (!match) throw new RangeError(`Invalid period key: ${JSON.stringify(key)}`);
+  const y = Number(match[1]);
+  const m = Number(match[2]);
   const days = mode === 'gregorian' ? gregorianMonthDays(y, m) : hijriMonthDays(y, m, offset);
   return { mode, key, days };
 }
 
 /** "Rajab 1448" or "December 2026", for the jar's label. */
-export function periodLabel(key: string, mode: MonthMode): string {
+export function periodLabel(key: string, mode: MonthMode, language: CalendarLanguage = 'en'): string {
   const [y, m] = key.split('-').map(Number);
-  if (mode === 'hijri') return `${HIJRI_MONTHS[m - 1]} ${y}`;
-  const name = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(y, m - 1, 1)),
-  );
-  return `${name} ${y}`;
+  if (mode === 'hijri') return `${hijriMonthName(m, language)} ${y}`;
+  return `${gregorianMonthName(m, language)} ${y}`;
 }
 
-export function formatHijri(h: HijriDate): string {
-  return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year}`;
+/** "12 Rajab 1448" (English) or "12 رجب 1448" (Urdu), for the header. */
+export function formatHijri(h: HijriDate, language: CalendarLanguage = 'en'): string {
+  return `${h.day} ${hijriMonthName(h.month, language)} ${h.year}`;
+}
+
+/** "1 December 2026" (English) or "1 دسمبر 2026" (Urdu), for the header. */
+export function formatGregorian(date: LocalDate, language: CalendarLanguage = 'en'): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return `${d} ${gregorianMonthName(m, language)} ${y}`;
 }
 
 export interface RamadanCountdown {

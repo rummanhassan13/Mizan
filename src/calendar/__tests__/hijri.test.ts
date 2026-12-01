@@ -52,6 +52,13 @@ describe('month periods', () => {
     expect(periodFor('2027-02', 'gregorian').days).toHaveLength(28);
   });
 
+  it('rejects malformed keys instead of looping on NaN dates', () => {
+    for (const bad of ['nope', '', '2026', '2026-13', '2026-00', '2026-1', '1448-07-01', ' 2026-12']) {
+      expect(() => periodFor(bad, 'gregorian')).toThrow(RangeError);
+      expect(() => periodFor(bad, 'hijri')).toThrow(RangeError);
+    }
+  });
+
   it('labels jars for the cork', () => {
     expect(periodLabel('1448-07', 'hijri')).toBe('Rajab 1448');
     expect(periodLabel('2026-12', 'gregorian')).toBe('December 2026');

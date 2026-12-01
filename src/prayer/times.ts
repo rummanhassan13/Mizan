@@ -6,7 +6,7 @@ import {
   PrayerTimes,
 } from 'adhan';
 import { addDays } from '../engine/dates';
-import type { LocalDate } from '../engine/types';
+import type { LocalDate, SalahPrayer } from '../engine/types';
 
 /**
  * Prayer times, calculated on the phone with adhan-js. No network needed.
@@ -14,7 +14,8 @@ import type { LocalDate } from '../engine/types';
  */
 
 export type CalcMethod = keyof typeof CalculationMethod;
-export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+/** Same union as the engine's `SalahPrayer` (a log's `prayer` field). */
+export type PrayerName = SalahPrayer;
 export const PRAYERS: readonly PrayerName[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 export interface PrayerSettings {

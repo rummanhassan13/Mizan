@@ -20,6 +20,30 @@ export type Schedule =
   /** Sunnah rules: Mondays & Thursdays, or the white days (13–15 of each Hijri month). */
   | { type: 'sunnah'; rule: 'mon_thu' | 'white_days' };
 
+/**
+ * The parts of a habit that decide what a day asks for. They can be edited
+ * after the habit has history, so earlier days keep the rules they had.
+ */
+export interface HabitRules {
+  schedule: Schedule;
+  targetCount?: number;
+  marblePerUnit?: boolean;
+}
+
+/** Rules a habit followed before an edit, on every day up to and including `until`. */
+export interface PastRules extends HabitRules {
+  until: LocalDate;
+}
+
+/** A stretch the habit was archived and later restored: `from` inclusive, `to` (the restore date) exclusive. */
+export interface HabitPause {
+  from: LocalDate;
+  to: LocalDate;
+}
+
+/** A season a habit belongs to: it is only due inside it (Ramadan presets). */
+export type HabitSeason = 'ramadan';
+
 export interface Habit {
   id: string;
   categoryKey: CategoryKey;
@@ -45,9 +69,21 @@ export interface Habit {
   createdOn: LocalDate;
   /** First local date the habit no longer exists on (archived). */
   archivedOn?: LocalDate | null;
+  /** Due only inside this season (Ramadan: Hijri month 9), whatever the schedule says. */
+  season?: HabitSeason | null;
+  /**
+   * Rules before each edit, oldest first, with ascending `until`. The habit's
+   * own schedule, target and marblePerUnit apply after the last `until`.
+   */
+  pastRules?: PastRules[];
+  /** Earlier archived stretches, oldest first. The habit didn't exist on those days. */
+  pauses?: HabitPause[];
 }
 
 export type LogType = 'done' | 'intended' | 'resisted' | 'slipped';
+
+/** The five daily prayers, in order. A salah log can say which one it was. */
+export type SalahPrayer = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
 export interface Log {
   id: string;
@@ -65,6 +101,13 @@ export interface Log {
    * (not the marble) so marbles can always be rebuilt from logs alone.
    */
   repentedAt?: string | null;
+  /**
+   * Which prayer a salah "done" log was for. Absent on logs made before
+   * per-prayer logging (and on every other habit): those count in order from
+   * Fajr. The engine never reads it: marbles stay `good:<habit>:<date>:<n>`,
+   * numbered by unit in log order, so tagging changes no marble id.
+   */
+  prayer?: SalahPrayer | null;
 }
 
 export interface ExcusedPeriod {
@@ -98,6 +141,20 @@ export interface Marble {
   /** ISO timestamp used to order drops. */
   at: string;
 }
+
+/**
+ * One day's capacity, frozen once marbles have dropped on it (or the day has
+ * passed), so later edits (an excused period ended or deleted, a habit
+ * added, archived or edited) never resize marbles already in the jar.
+ */
+export interface FrozenUnit {
+  /** Size of one marble unit on that day. */
+  unit: number;
+  /** Jar volume the day was expected to use (`unit` × units expected that day). */
+  volume: number;
+}
+
+export type FrozenUnits = Record<LocalDate, FrozenUnit>;
 
 /** A month jar: either a Gregorian month or a Hijri month. */
 export interface Period {

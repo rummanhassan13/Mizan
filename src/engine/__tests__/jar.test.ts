@@ -51,6 +51,37 @@ describe('logging good habits', () => {
     expect(jar([salah], prayers).marbles).toHaveLength(5);
   });
 
+  it('salah logs tagged with a prayer keep the per-unit ids, whatever prayer each was for', () => {
+    const salah = habit({ id: 'salah', targetCount: 5, marblePerUnit: true, createdOn: '2026-12-01' });
+    const d = '2026-12-03';
+    const tagged = [
+      log({ habitId: 'salah', localDate: d, prayer: 'asr', createdAt: '2026-12-03T15:00:00Z' }),
+      log({ habitId: 'salah', localDate: d, prayer: 'fajr', createdAt: '2026-12-03T16:00:00Z' }),
+    ];
+    const untagged = tagged.map(({ prayer: _prayer, ...l }) => l);
+    const ids = jar([salah], tagged).marbles.map((m) => m.id);
+    expect(ids).toEqual([`good:salah:${d}:1`, `good:salah:${d}:2`]);
+    expect(jar([salah], untagged).marbles.map((m) => m.id)).toEqual(ids);
+    // Undoing one prayer: the remaining unit keeps id :1, :2 goes.
+    const undone = [{ ...tagged[0], undoneAt: '2026-12-03T17:00:00Z' }, tagged[1]];
+    expect(jar([salah], undone).marbles.map((m) => [m.id, m.logId])).toEqual([[`good:salah:${d}:1`, tagged[1].id]]);
+  });
+
+  it('uses a log index passed in instead of re-indexing, with the same result', () => {
+    const logs = doneEvery('quran', '2026-12-01', '2026-12-05');
+    const fresh = jar([quran], logs);
+    const withIndex = buildJar({
+      habits: [quran],
+      logs,
+      index: indexLogs(logs),
+      excused: [],
+      period: december,
+      today: '2026-12-31',
+      hijri: fakeHijri,
+    });
+    expect(withIndex).toEqual(fresh);
+  });
+
   it('marble ids are stable across rebuilds', () => {
     const logs = doneEvery('quran', '2026-12-01', '2026-12-05');
     const a = jar([quran], logs).marbles.map((m) => m.id);
