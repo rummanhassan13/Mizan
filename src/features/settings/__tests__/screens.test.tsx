@@ -21,6 +21,7 @@ import DeleteEverythingScreen from '../../../app/settings/delete';
 import PrayerSettingsScreen from '../../../app/settings/prayer';
 import NotificationSettingsScreen from '../../../app/settings/notifications';
 import LocationSettingsScreen from '../../../app/settings/location';
+import PrivacyPolicyScreen from '../../../app/settings/privacy';
 
 const mockStore: { current: TestStore | null } = { current: null };
 
@@ -58,7 +59,10 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View },
-    useSharedValue: (v: number) => ({ value: v }),
+    useSharedValue: (v: number) => {
+      const sv = { value: v, get: () => sv.value, set: (n: number) => void (sv.value = n) };
+      return sv;
+    },
     useAnimatedStyle: (fn: () => object) => fn(),
     withSpring: (v: number) => v,
     withTiming: (v: number) => v,
@@ -156,6 +160,41 @@ describe('settings tab', () => {
     await fireEvent(screen.getByTestId('settings-name'), 'blur');
     expect(t.store.getState().settings.name).toBe('Maryam');
   });
+
+  test('the name field follows a name changed elsewhere (backup restore)', async () => {
+    await wrap(<SettingsScreen />);
+    await act(async () => {
+      t.store.getState().setSettings({ name: 'Hafsa' });
+    });
+    expect(screen.getByTestId('settings-name').props.value).toBe('Hafsa');
+  });
+
+  test('excused days read "On now", then "Ends today" once ended', async () => {
+    await wrap(<SettingsScreen />);
+    let period = t.store.getState().excused[0];
+    await act(async () => {
+      period = t.store.getState().startExcused({ scope: 'all' });
+    });
+    expect(screen.getByText('On now')).toBeTruthy();
+    await act(async () => {
+      t.store.getState().endExcused(period.id);
+    });
+    expect(screen.queryByText('On now')).toBeNull();
+    expect(screen.getByText('Ends today')).toBeTruthy();
+  });
+
+  test('the privacy policy is one tap away and reads in plain language', async () => {
+    await wrap(<SettingsScreen />);
+    await fireEvent.press(screen.getByTestId('settings-privacy-policy'));
+    expect(routerMock.push).toHaveBeenCalledWith('/settings/privacy');
+  });
+
+  test('the privacy policy page', async () => {
+    await wrap(<PrivacyPolicyScreen />);
+    expect(screen.getByText('Privacy policy')).toBeTruthy();
+    expect(screen.getByText(/There is no account and there are no ads/)).toBeTruthy();
+    expect(screen.getByText(/Backups are encrypted with your passphrase/)).toBeTruthy();
+  });
 });
 
 describe('excused days', () => {
@@ -169,9 +208,31 @@ describe('excused days', () => {
     expect(period).toMatchObject({ scope: 'salah_fasting', reason: 'travel', start: '2026-12-01', end: null });
     expect(screen.getByTestId(`excused-open-${period.id}`)).toBeTruthy();
 
-    // Ending today keeps it open until midnight; move a day on so it becomes history.
+    // Ending it keeps today excused, but it reads as ended, with no End button,
+    // and the start form is back.
     await fireEvent.press(screen.getByTestId('excused-end'));
     expect(t.store.getState().excused[0].end).toBe('2026-12-01');
+    expect(screen.queryByTestId(`excused-open-${period.id}`)).toBeNull();
+    expect(screen.queryByTestId('excused-end')).toBeNull();
+    expect(screen.getByTestId(`excused-ending-${period.id}`)).toBeTruthy();
+    expect(screen.getByText('Ends today')).toBeTruthy();
+    expect(screen.getByTestId('excused-start')).toBeTruthy();
+
+    // Changed their mind the same day: keep it going.
+    await fireEvent.press(screen.getByTestId('excused-resume'));
+    expect(t.store.getState().excused).toHaveLength(1);
+    expect(t.store.getState().excused[0].end).toBeNull();
+    expect(screen.getByTestId(`excused-open-${period.id}`)).toBeTruthy();
+
+    // Ended again, then started again with the same scope: the same period resumes.
+    await fireEvent.press(screen.getByTestId('excused-end'));
+    await fireEvent.press(screen.getByText('Salah and fasting only'));
+    await fireEvent.press(screen.getByTestId('excused-start'));
+    expect(t.store.getState().excused).toHaveLength(1);
+    expect(t.store.getState().excused[0]).toMatchObject({ id: period.id, end: null, reason: 'travel' });
+
+    // Move a day on after ending it so it becomes history.
+    await fireEvent.press(screen.getByTestId('excused-end'));
     await act(async () => {
       t.setNow('2026-12-02');
       t.store.getState().refreshToday();

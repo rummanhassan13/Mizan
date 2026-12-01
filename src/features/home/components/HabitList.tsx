@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { LocalDate } from '../../../engine/types';
-import { categoryName, habitDisplayName, useLanguage } from '../../../i18n';
+import { categoryName, habitDisplayName, prayerLabel, useLanguage } from '../../../i18n';
+import { isFriday } from '../../common';
 import {
   getBoundMizanStore,
   selectCurrentJar,
@@ -22,6 +23,7 @@ import {
   type AfterSlip,
 } from '../chipActions';
 import type { LogEvent } from '../lines';
+import { logChipDone } from '../salahChip';
 import { refreshRemindersSoon } from '../reminders';
 import { useHomeStrings } from '../useHomeStrings';
 import { AfterSlipCard } from './AfterSlipCard';
@@ -59,9 +61,11 @@ export function HabitList({ today, onEvent }: HabitListProps) {
 
   const logDone = (chip: ChipData) => {
     const before = jarNow().fill;
-    const o = run(() => actions.logDone(chip.habit.id));
+    // Salah logs a specific prayer (see salahChipPrayer); the status line says which.
+    const o = run(() => logChipDone(actions, getBoundMizanStore().getState(), chip.habit, new Date()));
     if (!o) return;
-    setStatus(null);
+    const prayer = o.log.prayer;
+    setStatus(prayer ? hs('salahLogged', { prayer: prayerLabel(prayer, lang, { friday: isFriday(o.log.localDate) }) }) : null);
     onEvent({
       type: 'done',
       goldEarned: o.goldEarned,
@@ -73,10 +77,16 @@ export function HabitList({ today, onEvent }: HabitListProps) {
   };
 
   const logResisted = (chip: ChipData) => {
-    if (!run(() => actions.logResisted(chip.habit.id))) return;
+    const o = run(() => actions.logResisted(chip.habit.id));
+    if (!o) return;
     setStatus(null);
     const state = getBoundMizanStore().getState();
-    onEvent({ type: 'resisted', logs: state.logs, haze: jarNow().haze });
+    onEvent({
+      type: 'resisted',
+      logs: state.logs,
+      haze: jarNow().haze,
+      gold: o.goldEarned ? { habitName: habitDisplayName(chip.habit, lang), streak: o.chip.streak } : null,
+    });
   };
 
   const logSlipped = (chip: ChipData) => {

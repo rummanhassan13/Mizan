@@ -1,4 +1,6 @@
 import type { CategoryKey, LocalDate } from '../engine/types';
+import { en } from '../i18n/resources/en';
+import { ur } from '../i18n/resources/ur';
 import type { ContentItem, ContentLanguage, ContentTag } from './types';
 
 /**
@@ -148,14 +150,27 @@ export function displayText(item: ContentItem, language: ContentLanguage): Displ
   };
 }
 
+/** The UI's "Translation" label per app language, the same string the on-screen card uses. */
+const TRANSLATION_LABEL: Record<ContentLanguage, string> = {
+  en: en.dailyCard.translation,
+  ur: ur.dailyCard.translation,
+};
+
+export interface ShareTextOptions {
+  /** Label before the translator's name; defaults to the app language's "Translation". */
+  translationLabel?: string;
+}
+
 /**
  * Plain text for the share sheet of a daily card: Arabic, translation,
  * citation, grading and translator. Only pack content, never user data.
+ * `language` is the app language: it picks the translation and the label.
  */
-export function shareText(item: ContentItem, language: ContentLanguage): string {
+export function shareText(item: ContentItem, language: ContentLanguage, options: ShareTextOptions = {}): string {
   const t = displayText(item, language);
+  const label = options.translationLabel ?? TRANSLATION_LABEL[language];
   const lines = [t.arabic, '', t.translation, '', `— ${t.citation}`];
   if (t.grading) lines.push(t.grading);
-  lines.push(`Translation: ${t.translator}`);
+  lines.push(`${label}: ${t.translator}`);
   return lines.join('\n');
 }

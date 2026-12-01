@@ -1175,7 +1175,6 @@
       "licence": "Compilation released into the public domain (Unlicense) by fawazahmed0/hadith-api. The copyright status of the underlying English and Urdu translations is not stated by the source: a reviewer must confirm permission or public-domain status before release.",
       "sourceUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-bukhari/6491.json",
       "tags": [
-        "after_slip",
         "hope",
         "huquq_allah",
         "mercy",
@@ -1204,7 +1203,6 @@
       "licence": "Compilation released into the public domain (Unlicense) by fawazahmed0/hadith-api. The copyright status of the underlying English and Urdu translations is not stated by the source: a reviewer must confirm permission or public-domain status before release.",
       "sourceUrl": "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/eng-muslim/338.json",
       "tags": [
-        "after_slip",
         "hope",
         "mercy",
         "niyyah"

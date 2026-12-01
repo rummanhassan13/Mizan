@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance as I, AndroidNotificationVisibility as V, IosAuthorizationStatus } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { diffSchedule, entryFor, keyFromOsId, osIdFor } from './diff';
 import { channelText } from './strings';
@@ -28,7 +29,6 @@ const ACCENT = '#C9A24B';
  */
 export async function ensureNotificationChannels(language: NotificationLanguage = 'en'): Promise<void> {
   if (Platform.OS !== 'android') return;
-  const { AndroidImportance: I, AndroidNotificationVisibility: V } = Notifications;
   const config: Record<ChannelId, Notifications.NotificationChannelInput> = {
     prayer: {
       ...channelText('prayer', language),
@@ -60,7 +60,7 @@ export async function ensureNotificationChannels(language: NotificationLanguage 
 export type NotificationPermission = 'granted' | 'denied' | 'blocked' | 'undetermined';
 
 function toPermission(s: Notifications.NotificationPermissionsStatus): NotificationPermission {
-  if (s.granted || s.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL) return 'granted';
+  if (s.granted || s.ios?.status === IosAuthorizationStatus.PROVISIONAL) return 'granted';
   if (s.status === 'undetermined') return 'undetermined';
   return s.canAskAgain ? 'denied' : 'blocked';
 }

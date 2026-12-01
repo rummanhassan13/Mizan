@@ -1,7 +1,8 @@
 import { ACTIVE_HABIT_SOFT_CAP, type PresetHabit } from '../data/presets';
-import type { CategoryKey, LocalDate, Schedule } from '../engine/types';
+import { addDays } from '../engine/dates';
+import type { CategoryKey, HabitRules, LocalDate, PastRules, Schedule } from '../engine/types';
 import { isClockTime } from '../db/settings';
-import type { HabitPatch, HabitRecord, HabitReminder } from '../db/types';
+import type { HabitPatch, HabitRecord, HabitReminder, HabitUpdate } from '../db/types';
 import { PRAYERS } from '../prayer/times';
 import { nextFreeShade } from '../theme/palette';
 import type { NewHabitInput } from './types';
@@ -87,6 +88,9 @@ export function normaliseHabit(h: HabitRecord): HabitRecord {
     shade: Math.max(0, Math.round(h.shade)),
   };
   if (!next.excuseGroup) delete next.excuseGroup;
+  if (next.season !== 'ramadan') delete next.season;
+  if (!next.pastRules?.length) delete next.pastRules;
+  if (!next.pauses?.length) delete next.pauses;
   return next;
 }
 
@@ -121,6 +125,7 @@ export function buildHabit(input: NewHabitInput, ctx: BuildContext): HabitRecord
     updatedAt: ctx.nowIso,
   };
   if (input.excuseGroup) record.excuseGroup = input.excuseGroup;
+  if (input.season) record.season = input.season;
   return normaliseHabit(record);
 }
 
@@ -135,20 +140,54 @@ export function presetInput(p: PresetHabit): NewHabitInput {
     unit: p.unit ?? null,
     marblePerUnit: p.marblePerUnit,
     excuseGroup: p.excuseGroup,
+    season: p.season,
     presetKey: p.key,
   };
 }
 
+const sameRules = (a: HabitRules, b: HabitRules) =>
+  JSON.stringify(a.schedule) === JSON.stringify(b.schedule) &&
+  (a.targetCount ?? 1) === (b.targetCount ?? 1) &&
+  Boolean(a.marblePerUnit) === Boolean(b.marblePerUnit);
+
 /**
- * Applies an editor patch. `kind` may only change while the habit has no
- * logs, because a good habit's logs mean nothing to a bad one (and back).
- * Moving to another category picks a free shade there unless one is given.
+ * The habit's rule history after an edit made on `today`. New rules apply
+ * from today; every earlier day keeps the rules it had, so past marbles,
+ * their ids, streaks and reviews never change. Several edits on one day
+ * keep a single entry, and editing back to yesterday's rules removes it.
+ */
+export function rulesHistory(current: HabitRecord, next: HabitRules, today: LocalDate): PastRules[] | undefined {
+  const prior = current.pastRules ?? [];
+  if (sameRules(current, next) || current.createdOn >= today) return prior.length ? prior : undefined;
+  const yesterday = addDays(today, -1);
+  const last = prior[prior.length - 1];
+  if (last && last.until >= yesterday) {
+    // Already edited today: the entry holds the rules before today's first edit.
+    const kept = sameRules(last, next) ? prior.slice(0, -1) : prior;
+    return kept.length ? kept : undefined;
+  }
+  const entry: PastRules = {
+    until: yesterday,
+    schedule: current.schedule,
+    targetCount: current.targetCount,
+    marblePerUnit: current.marblePerUnit,
+  };
+  return [...prior, entry];
+}
+
+/**
+ * Applies an editor patch made on `ctx.today`. `kind` may only change while
+ * the habit has no logs, because a good habit's logs mean nothing to a bad
+ * one (and back). Schedule, target and marble-per-unit changes apply from
+ * today on; earlier days keep their rules (see `rulesHistory`). Moving to
+ * another category picks a free shade there unless one is given. History
+ * and season are the store's to manage, so the patch can't set them.
  */
 export function applyHabitPatch(
   current: HabitRecord,
   patch: HabitPatch,
-  ctx: { hasLogs: boolean; habits: readonly HabitRecord[] },
-): HabitPatch {
+  ctx: { hasLogs: boolean; habits: readonly HabitRecord[]; today: LocalDate },
+): HabitUpdate {
   if (patch.kind && patch.kind !== current.kind && ctx.hasLogs) {
     throw new HabitValidationError('A habit with history cannot switch between good and bad.', 'kind_locked');
   }
@@ -158,7 +197,7 @@ export function applyHabitPatch(
     merged.shade = freeShade(ctx.habits, patch.categoryKey, current.id);
   }
   const n = normaliseHabit(merged);
-  const out: HabitPatch = {
+  const out: HabitUpdate = {
     name: n.name,
     niyyah: n.niyyah,
     categoryKey: n.categoryKey,
@@ -172,6 +211,7 @@ export function applyHabitPatch(
     reminders: n.reminders,
     sort: n.sort,
     archivedOn: n.archivedOn,
+    pastRules: rulesHistory(current, n, ctx.today),
   };
   return out;
 }

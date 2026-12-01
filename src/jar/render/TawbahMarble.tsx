@@ -38,7 +38,7 @@ export function TawbahMarble({ id, x, y, r, from, to, category, showGlyph, reduc
   const glyph = useMemo(() => Skia.Path.MakeFromSVGString(CATEGORY_GLYPHS[category]) ?? Skia.Path.Make(), [category]);
 
   useEffect(() => {
-    progress.value = withTiming(
+    progress.set(withTiming(
       1,
       {
         duration: reducedMotion ? TIMING.tawbahReduced : TIMING.tawbah,
@@ -48,7 +48,7 @@ export function TawbahMarble({ id, x, y, r, from, to, category, showGlyph, reduc
         'worklet';
         if (finished) scheduleOnRN(onDone, id);
       },
-    );
+    ));
     // Run once per marble; a remount restarts it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -61,13 +61,13 @@ export function TawbahMarble({ id, x, y, r, from, to, category, showGlyph, reduc
   const hiTo = to.highlight;
 
   const bodyColors = useDerivedValue(() => [
-    interpolateColors(progress.value, [0, 1], [fromStops[0], toStops[0]]),
-    interpolateColors(progress.value, [0, 1], [fromStops[1], toStops[1]]),
-    interpolateColors(progress.value, [0, 1], [fromStops[2], toStops[2]]),
+    interpolateColors(progress.get(), [0, 1], [fromStops[0], toStops[0]]),
+    interpolateColors(progress.get(), [0, 1], [fromStops[1], toStops[1]]),
+    interpolateColors(progress.get(), [0, 1], [fromStops[2], toStops[2]]),
   ]);
-  const glyphColor = useDerivedValue(() => interpolateColors(progress.value, [0, 1], [glyphFrom, glyphTo]));
-  const glow = useDerivedValue(() => (reducedMotion ? 0 : Math.sin(Math.PI * progress.value)));
-  const highlight = useDerivedValue(() => hiFrom + (hiTo - hiFrom) * progress.value);
+  const glyphColor = useDerivedValue(() => interpolateColors(progress.get(), [0, 1], [glyphFrom, glyphTo]));
+  const glow = useDerivedValue(() => (reducedMotion ? 0 : Math.sin(Math.PI * progress.get())));
+  const highlight = useDerivedValue(() => hiFrom + (hiTo - hiFrom) * progress.get());
 
   return (
     <Group transform={[{ translateX: x }, { translateY: y }, { scale: r }]}>

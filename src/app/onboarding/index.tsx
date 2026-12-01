@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { changeLanguage, restartApp, useTranslation, type AppLanguage } from '../../i18n';
+import { changeLanguage, layoutNeedsRestart, restartApp, useTranslation, type AppLanguage } from '../../i18n';
 import { useMizanActions } from '../../store';
 import { useTheme } from '../../theme';
 import { Button, Card, SegmentedControl, Text, TextField } from '../../ui';
@@ -20,7 +20,10 @@ export default function WelcomeStep() {
   const o = useOnboardingStrings();
   const { draft, dispatch } = useOnboardingDraft();
   const { setSettings } = useMizanActions();
-  const [restart, setRestart] = useState<RestartState>('none');
+  // Offered straight away when the layout direction doesn't match the language
+  // yet: after "Delete everything" or "Forgot PIN" from Urdu, settings reset to
+  // English but the app is still laid out right to left until it restarts.
+  const [restart, setRestart] = useState<RestartState>(() => (layoutNeedsRestart(draft.language) ? 'offer' : 'none'));
 
   const chooseLanguage = async (language: AppLanguage) => {
     if (language === draft.language) return;

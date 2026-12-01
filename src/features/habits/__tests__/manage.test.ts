@@ -107,3 +107,11 @@ test('habit summary', () => {
   expect(habitSummary({ kind: 'bad', schedule: { type: 'daily' }, targetCount: 1, unit: null }, 'en')).toBe('Leave');
   expect(habitSummary({ kind: 'good', schedule: { type: 'daily' }, targetCount: 3, unit: 'laps' }, 'en')).toBe('Every day · 3 laps');
 });
+
+test('habitSummary shows a Ramadan habit as "In Ramadan", not "Every day"', () => {
+  const taraweeh = { kind: 'good' as const, schedule: { type: 'daily' as const }, targetCount: 1, unit: null, season: 'ramadan' as const };
+  expect(habitSummary(taraweeh, 'en')).toBe('In Ramadan');
+  expect(habitSummary({ ...taraweeh, targetCount: 2, unit: 'juz' }, 'en')).toBe('In Ramadan · 2 juz');
+  expect(habitSummary(taraweeh, 'ur')).toBe('رمضان میں');
+  expect(habitSummary({ ...taraweeh, season: null }, 'en')).toBe('Every day');
+});

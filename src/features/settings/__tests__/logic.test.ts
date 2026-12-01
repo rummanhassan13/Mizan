@@ -1,7 +1,7 @@
 import { BackupCryptoError } from '../../../security/backupCrypto';
 import { confirmWordMatches, contentReviewSummary, versionLabel } from '../about';
 import { backupProblem } from '../backupErrors';
-import { cleanReason, isOpen, periodDates, periodLength, splitExcused, type ExcusedLike } from '../excused';
+import { cleanReason, endsToday, excusedStatus, isOpen, periodDates, periodLength, resumableToday, splitExcused, type ExcusedLike } from '../excused';
 import { methodSuggestion, placeSummary } from '../location';
 import { anyReminderOn, quietHoursEmpty, sunnahOnCount, SUNNAH_KEYS } from '../notifications';
 import { hijriPreview, OFFSET_RANGE, offsetPreviews, signOf } from '../offset';
@@ -49,12 +49,42 @@ describe('options', () => {
 describe('excused days', () => {
   const p = (id: string, start: string, end: string | null, scope: ExcusedLike['scope'] = 'all'): ExcusedLike => ({ id, start, end, scope });
 
-  test('splits open and past, newest first', () => {
-    const periods = [p('a', '2026-10-01', '2026-10-07'), p('b', '2026-11-28', null), p('c', '2026-11-01', '2026-11-05'), p('d', '2026-11-30', '2026-12-03')];
-    const { open, past } = splitExcused(periods, '2026-12-01');
+  test('splits open, ending today and past, newest first', () => {
+    const periods = [
+      p('a', '2026-10-01', '2026-10-07'),
+      p('b', '2026-11-28', null),
+      p('c', '2026-11-01', '2026-11-05'),
+      p('d', '2026-11-30', '2026-12-03'),
+      p('e', '2026-11-20', '2026-12-01'),
+    ];
+    const { open, endingToday, past } = splitExcused(periods, '2026-12-01');
     expect(open.map((x) => x.id)).toEqual(['d', 'b']);
+    expect(endingToday.map((x) => x.id)).toEqual(['e']);
     expect(past.map((x) => x.id)).toEqual(['c', 'a']);
-    expect(isOpen(p('e', '2026-11-01', '2026-12-01'), '2026-12-01')).toBe(true);
+  });
+
+  test('a period ended today is no longer ongoing, but today stays excused', () => {
+    const ended = p('e', '2026-11-01', '2026-12-01');
+    expect(isOpen(ended, '2026-12-01')).toBe(false);
+    expect(endsToday(ended, '2026-12-01')).toBe(true);
+    expect(isOpen(ended, '2026-11-30')).toBe(true);
+    expect(isOpen(p('f', '2026-11-01', null), '2026-12-01')).toBe(true);
+  });
+
+  test('status for the Settings row', () => {
+    expect(excusedStatus([], '2026-12-01')).toBe('off');
+    expect(excusedStatus([p('a', '2026-11-28', null)], '2026-12-01')).toBe('on');
+    expect(excusedStatus([p('a', '2026-11-28', '2026-12-01')], '2026-12-01')).toBe('endsToday');
+    expect(excusedStatus([p('a', '2026-11-28', '2026-11-30')], '2026-12-01')).toBe('off');
+    // A running period wins over one that ends today.
+    expect(excusedStatus([p('a', '2026-11-28', '2026-12-01', 'all'), p('b', '2026-12-01', null, 'salah_fasting')], '2026-12-01')).toBe('on');
+  });
+
+  test('starting again the same day resumes a period of that scope ended today', () => {
+    const periods = [p('a', '2026-11-28', '2026-12-01', 'all'), p('b', '2026-11-01', '2026-11-05', 'salah_fasting')];
+    expect(resumableToday(periods, 'all', '2026-12-01')?.id).toBe('a');
+    expect(resumableToday(periods, 'salah_fasting', '2026-12-01')).toBeNull();
+    expect(resumableToday(periods, 'all', '2026-12-02')).toBeNull();
   });
 
   test('length counts days inclusively up to today', () => {

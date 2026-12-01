@@ -5,6 +5,7 @@ import type { CategoryKey, LocalDate } from '../../engine/types';
 import { RESOURCES, unitLabel, weekdayName } from '../../i18n/labels';
 import type { AppLanguage } from '../../i18n/rtl';
 import { CATEGORY_ORDER } from './form';
+import { habitString } from './strings';
 
 /**
  * Pure helpers for the manage-habits list: grouping by category, moving a
@@ -128,10 +129,11 @@ export function stringParam(value: unknown): string | undefined {
 
 /**
  * One-line summary for a habit row: "Every day · 8 glasses",
- * "Mon, Thu", "White days (13th to 15th…)". Bad habits show the "leave" label.
+ * "Mon, Thu", "White days (13th to 15th…)", "In Ramadan" for a seasonal
+ * habit. Bad habits show the "leave" label.
  */
 export function habitSummary(
-  habit: Pick<HabitRecord, 'kind' | 'schedule' | 'targetCount' | 'unit'>,
+  habit: Pick<HabitRecord, 'kind' | 'schedule' | 'targetCount' | 'unit'> & Partial<Pick<HabitRecord, 'season'>>,
   language: AppLanguage,
 ): string {
   const copy = RESOURCES[language].habitEditor;
@@ -139,7 +141,8 @@ export function habitSummary(
   if (habit.kind === 'bad') return copy.kindBad;
   const s = habit.schedule;
   let when: string;
-  if (s.type === 'weekdays') when = s.days.map((d) => weekdayName(d, language, 'short')).join(language === 'ur' ? '، ' : ', ');
+  if (habit.season === 'ramadan') when = habitString(language, 'seasonRamadan');
+  else if (s.type === 'weekdays') when = s.days.map((d) => weekdayName(d, language, 'short')).join(language === 'ur' ? '، ' : ', ');
   else if (s.type === 'sunnah') when = s.rule === 'mon_thu' ? copy.sunnahMonThu : copy.sunnahWhiteDays;
   else when = copy.scheduleDaily;
   return habit.targetCount > 1 ? `${when}${sep}${unitLabel(habit.unit, habit.targetCount, language)}` : when;

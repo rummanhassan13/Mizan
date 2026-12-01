@@ -77,10 +77,8 @@ export default function JarHome() {
   }, [lang, today, current.fill, current.period.days, current.marbles.length, settings.hijriOffset]);
 
   const hasHabits = habits.length > 0;
-  const line =
-    hasHabits && current.marbles.length === 0 && !(eventLine && eventLine.date === today)
-      ? t('jar.emptyJar')
-      : pickHomeLine(eventLine, opening, today).text;
+  // The opening line already covers an empty jar ('jar.empty.*'), after any season line (1 Ramadan, Eid).
+  const line = pickHomeLine(eventLine, opening, today).text;
 
   return (
     <Screen edges={['top', 'left', 'right']} gap={theme.spacing.lg} testID="home-screen">

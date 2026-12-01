@@ -17,11 +17,15 @@ import {
   isPrayerLogged,
   locationFrom,
   loggedPrayerCount,
+  loggedPrayers,
   nextPrayerCountdown,
   nextUnloggedPrayer,
+  prayerLogsOn,
   prayerSettingsFrom,
+  prayerToLog,
   salahUnitsOn,
   todaysPrayers,
+  type PrayerLogs,
 } from '../today';
 
 const karachi = { latitude: 24.86, longitude: 67.01 };
@@ -149,6 +153,66 @@ describe("today's prayers", () => {
     const logs = [log('1'), log('2'), log('3', { undoneAt: 'x' }), log('4', { localDate: '2026-11-30' })];
     expect(salahUnitsOn(logs, 'salah', DATE)).toBe(2);
     expect(salahUnitsOn(logs, 'other', DATE)).toBe(0);
+  });
+
+  describe('per-prayer logs', () => {
+    const log = (id: string, extra: Partial<Log> = {}): Log => ({
+      id,
+      habitId: 'salah',
+      localDate: DATE,
+      type: 'done',
+      count: 1,
+      createdAt: `${DATE}T0${id}:00:00.000Z`,
+      ...extra,
+    });
+
+    it('maps each tagged log to its prayer', () => {
+      const logs = [log('1', { prayer: 'asr' }), log('2', { prayer: 'fajr' })];
+      expect(prayerLogsOn(logs, 'salah', DATE)).toEqual({ fajr: '2', dhuhr: null, asr: '1', maghrib: null, isha: null });
+      expect(loggedPrayers(prayerLogsOn(logs, 'salah', DATE))).toEqual(['fajr', 'asr']);
+    });
+
+    it('counts untagged (older) logs in order, filling the prayers tagged logs left open', () => {
+      expect(loggedPrayers(prayerLogsOn([log('1', { count: 2 })], 'salah', DATE))).toEqual(['fajr', 'dhuhr']);
+      const mixed = [log('1'), log('2', { prayer: 'fajr' }), log('3')];
+      // Fajr belongs to the tagged log; the two untagged ones take Dhuhr and Asr.
+      expect(prayerLogsOn(mixed, 'salah', DATE)).toEqual({ fajr: '2', dhuhr: '1', asr: '3', maghrib: null, isha: null });
+    });
+
+    it('keeps the number of prayers equal to the units: duplicates and extra units spill in order, capped at five', () => {
+      const dup = [log('1', { prayer: 'asr' }), log('2', { prayer: 'asr' })];
+      expect(prayerLogsOn(dup, 'salah', DATE)).toMatchObject({ fajr: '2', asr: '1' });
+      const big = [log('1', { prayer: 'isha', count: 3 })];
+      expect(prayerLogsOn(big, 'salah', DATE)).toEqual({ fajr: '1', dhuhr: '1', asr: null, maghrib: null, isha: '1' });
+      expect(loggedPrayers(prayerLogsOn([log('1', { count: 9 })], 'salah', DATE))).toHaveLength(5);
+    });
+
+    it('ignores undone, non-done, other-habit and other-day logs', () => {
+      const logs = [
+        log('1', { prayer: 'fajr', undoneAt: 'x' }),
+        log('2', { prayer: 'dhuhr', type: 'intended' }),
+        log('3', { prayer: 'asr', habitId: 'other' }),
+        log('4', { prayer: 'maghrib', localDate: '2026-11-30' }),
+        log('5', { count: 0 }),
+      ];
+      expect(loggedPrayers(prayerLogsOn(logs, 'salah', DATE))).toEqual([]);
+    });
+
+    it('todaysPrayers shows per-prayer logged state', () => {
+      const logged: PrayerLogs = { fajr: null, dhuhr: null, asr: 'a', maghrib: null, isha: null };
+      const today = todaysPrayers(karachi, DATE, settings, logged, plus(t.asr, 10));
+      expect(today.prayers.map((p) => p.logged)).toEqual([false, false, true, false, false]);
+      expect(today.loggedCount).toBe(1);
+    });
+
+    it('prayerToLog picks the first open prayer that has begun, else the first open one', () => {
+      const open: PrayerLogs = { fajr: null, dhuhr: null, asr: null, maghrib: null, isha: null };
+      expect(prayerToLog({ ...open, fajr: 'a' }, t, plus(t.asr, 5))).toBe('dhuhr');
+      expect(prayerToLog({ ...open, fajr: 'a', dhuhr: 'b' }, t, plus(t.asr, 5))).toBe('asr');
+      expect(prayerToLog({ ...open, fajr: 'a' }, t, plus(t.sunrise, 5))).toBe('dhuhr');
+      expect(prayerToLog({ ...open, fajr: 'a', asr: 'b' }, null, plus(t.asr, 5))).toBe('dhuhr');
+      expect(prayerToLog({ fajr: 'a', dhuhr: 'b', asr: 'c', maghrib: 'd', isha: 'e' }, t, plus(t.isha, 5))).toBeNull();
+    });
   });
 
   it('finds the salah habit and maps stored settings', () => {

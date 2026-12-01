@@ -1,4 +1,5 @@
 import { periodKeyFor, periodLabel } from '../calendar/hijri';
+import { freezeUnits } from '../engine/jar';
 import { jarsToSeal, summarise } from '../engine/summary';
 import type { LocalDate } from '../engine/types';
 import type { JarRecord, MonthMode } from '../db/types';
@@ -64,11 +65,20 @@ export function planJars(
   };
 }
 
-/** Seals a jar: rebuilds its marbles from logs, freezes the month summary and label. */
+/**
+ * Seals a jar: rebuilds its marbles from logs, freezes the month summary,
+ * label and every day's capacity. The ceremony is still owed (`sealSeenAt`
+ * is cleared) until the screen acknowledges it.
+ */
 export function sealJar(d: MizanData, jar: JarRecord, sealedAt: string): JarRecord {
   const period = cachedPeriod(jar.periodKey, jar.periodType, d.settings.hijriOffset);
   const end = lastDayOf(period);
-  const { marbles, fill } = jarFor(d, period, end);
+  const hijri = lookupFor(d.settings.hijriOffset);
+  const units = freezeUnits(
+    { habits: d.habits, logs: d.logs, excused: d.excused, period, hijri, frozenUnits: jar.units },
+    end,
+  );
+  const { marbles, fill } = jarFor({ ...d, jars: [{ ...jar, units }] }, period, end);
   const summary = summarise({
     period,
     marbles,
@@ -77,13 +87,15 @@ export function sealJar(d: MizanData, jar: JarRecord, sealedAt: string): JarReco
     logs: d.logs,
     excused: d.excused,
     today: end,
-    hijri: lookupFor(d.settings.hijriOffset),
+    hijri,
   });
   return {
     ...jar,
     label: periodLabel(jar.periodKey, jar.periodType),
     sealedAt,
     summary,
+    units,
+    sealSeenAt: undefined,
   };
 }
 

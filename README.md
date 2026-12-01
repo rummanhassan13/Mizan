@@ -6,8 +6,8 @@ Android first, local-first, no account. Full product plan: [`docs/plan.md`](docs
 ## Status
 
 The MVP is built end to end and wired together: every screen in the plan, the
-services under them, and the app shell. Typecheck, the Jest suite, `expo-doctor` and an
-Android export bundle all pass. **Nothing has run on a phone yet**; see
+services under them, and the app shell. Typecheck, the Jest suite, ESLint (no errors),
+`expo-doctor` and an Android export bundle all pass. **Nothing has run on a phone yet**; see
 [Open items before launch](#open-items-before-launch).
 
 | Area | Where | State |
@@ -58,12 +58,13 @@ Checks to run before calling anything done:
 ```bash
 npm test                # Jest (all suites)
 npm run typecheck       # tsc --noEmit
+npx eslint .            # or npm run lint; eslint-config-expo (flat config in eslint.config.js), 0 errors
 npx expo-doctor         # dependency and config checks
 npx expo export --platform android --output-dir /tmp/mizan-export   # the JS bundle builds
 ```
 
-There is no ESLint setup yet: `npx expo lint` installs `eslint` and `eslint-config-expo` and
-writes `eslint.config.js` the first time it runs. Do that deliberately and commit the result.
+ESLint reports a few warnings (import order in tests, `require()` for optional native crypto);
+errors fail the check.
 
 ## Project structure
 
@@ -88,6 +89,7 @@ src/calendar/, src/prayer/, src/location/, src/notifications/   Offline services
 src/content/             Referenced content pack (never hand-written or generated)
 src/security/            App lock, encrypted backup, wipe
 src/theme/, src/i18n/, src/ui/, src/motivation/                 Look, language, components, lines
+scripts/                 Build-time Node scripts: content pack, Umm al-Qura table, jar sounds
 docs/plan.md             Product plan;  docs/modules.md  module APIs and integration notes
 ```
 
@@ -108,24 +110,31 @@ docs/plan.md             Product plan;  docs/modules.md  module APIs and integra
   late. Measure it, and check the battery-optimisation guidance in onboarding against the
   real menu paths on those phones.
 - **Native Urdu review** of all Urdu copy: `src/i18n/resources/ur.ts`, the feature tables
-  in `src/features/*/strings.ts` and `src/security/strings.ts`, notification text, method,
-  month and country names.
+  in `src/features/*/strings.ts` (including the privacy policy and excused-days copy in
+  settings, the habit editor notes and the "marked as prayed" line on the jar),
+  `src/features/boot/errorCopy.ts`, `src/security/strings.ts`, notification text in
+  `src/notifications/strings.ts` (including `prayerTimeMarkerText`, the neutral prayer-time
+  marker on excused days), method, month and country names.
 - **Scholar review of the content pack** (`src/content/`): every ayah, hadith and dua must
   be approved before a production build shows it, including the 59:18 shelf card and the
-  tawbah dua. Confirm the translation licences.
+  tawbah dua. Confirm the translation licences. Known source issue: the English of
+  `bukhari-6491` has a scraping artefact ("narrating about his Lord I'm and said"); see
+  `src/content/README.md`.
+- **Privacy policy URL:** the policy is in the app (Settings → Privacy policy); host the
+  same text at a public URL for the Google Play listing.
 - **Google Play closed testing:** at least 12 testers for 14 days before production (check
   the current rule). Recruit testers early.
 - **Smaller follow-ups:** fold the feature-local string tables into `src/i18n/resources`;
-  tag salah logs with the prayer (a `prayer` column on logs) so the prayer tab can record
-  which prayer was prayed rather than counting in order; a "discard changes?" prompt in the
-  habit editor; a privacy policy URL for Settings; set up ESLint.
+  a "discard changes?" prompt in the habit editor; optionally offer to archive Ramadan
+  habits once Ramadan ends.
 
 ## Engine rules
 
 - `src/engine` is pure TypeScript: no React, Expo or native imports. Logs in, marbles out.
 - Logs are the source of truth. `buildJar()` derives every marble from logs and returns
-  stable ids (`good:<habit>:<date>`, `gold:<habit>:<date>`, log ids for slips), so saved
-  marble positions keep matching after a rebuild.
+  stable ids (`good:<habit>:<date>`, `good:<habit>:<date>:<n>` for per-unit habits such as
+  salah, `gold:<habit>:<date>`, log ids for slips), so saved marble positions keep matching
+  after a rebuild.
 - Undo sets `undoneAt`; nothing is deleted.
 - The Hijri calendar is injected (`HijriLookup`), so the engine never touches `Intl`.
 
@@ -152,6 +161,26 @@ These are interpretations; each is a small, isolated change if you want it diffe
    the `moonMarbles` flag.
 8. **Salah** is one habit with target 5 and `marblePerUnit`, so each prayer drops its own
    marble. Other count habits drop one marble when the target is met.
+9. **Each salah log says which prayer it was for** (`logs.prayer`, schema v3). The prayer
+   tab logs and undoes the prayer tapped; the salah chip on the jar logs the first unlogged
+   prayer whose time has begun (the first unlogged one in order without a location); "Prayed
+   Asr?" check-ins follow per-prayer state. Logs from before v3 have no prayer and count in
+   order from Fajr, filling whatever the tagged logs left open. Marble ids don't depend on
+   the prayer: they stay `good:<habit>:<date>:<n>`, numbered by unit in log order.
+10. **Habit edits apply from today.** Schedule, target and marble-per-unit changes keep the
+    old rules for past days (`pastRules`), archived stretches are remembered (`pauses`), and
+    Ramadan presets carry `season: 'ramadan'` (due only in Ramadan). The editor says so.
+11. **Daily capacity is frozen** on the jar row (`jars.units`) at each day's first log and at
+    rollover, so later edits (an excused period ended, a habit added or archived) never
+    resize marbles already in the jar.
+12. **The seal ceremony is persisted** (`jars.sealSeenAt`), so it plays once even across
+    restarts, waits until the jar screen is focused, the app is in the foreground and the app
+    lock is not covering it, and is cancelled if a Hijri offset change reopens the jar.
+13. **Data format versions:** SQLite schema v3 (`PRAGMA user_version`; v2 added habit history,
+    jar units and the seal flag; v3 added `logs.prayer`). Backups are `BACKUP_VERSION` 3 and
+    older backups (1 and 2) still import.
+14. **No Android Auto Backup** (`android.allowBackup: false`): data leaves the phone only as
+    an encrypted backup file the user exports.
 
 ## Earlier risks, now resolved or tracked
 

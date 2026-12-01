@@ -7,6 +7,7 @@ import {
   selectionCount,
   togglePresetKey,
 } from '../presets';
+import { finaleChips } from '../finale';
 import { nextStep, previousStep, STEP_ROUTES, STEP_TOTAL, stepNumber, stepProgress } from '../steps';
 import { ONBOARDING_STRING_TABLES, onboardingString } from '../strings';
 
@@ -55,4 +56,17 @@ test('onboarding strings exist in both languages with matching placeholders', ()
     expect([k, vars((ONBOARDING_STRING_TABLES.ur as Record<string, string>)[k])]).toEqual([k, vars(v)]);
   }
   expect(onboardingString('en', 'methodFor', { country: 'Pakistan' })).toBe('Suggested for Pakistan');
+});
+
+describe('finale chips', () => {
+  const chip = (id: string, kind: 'good' | 'bad', scheduled: boolean, excused = false) => ({ id, habit: { kind }, scheduled, excused });
+
+  test('every habit that can log today is offered, due ones first', () => {
+    const chips = [chip('fast', 'good', false), chip('smoking', 'bad', true), chip('salah', 'good', true), chip('paused', 'good', true, true)];
+    expect(finaleChips(chips).map((c) => c.id)).toEqual(['smoking', 'salah', 'fast']);
+  });
+
+  test('nothing to offer when every habit is paused', () => {
+    expect(finaleChips([chip('a', 'good', true, true)])).toEqual([]);
+  });
 });

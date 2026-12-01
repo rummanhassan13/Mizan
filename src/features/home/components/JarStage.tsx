@@ -26,6 +26,7 @@ import {
   type SealedJarRef,
 } from '../seal';
 import { useHomeStrings } from '../useHomeStrings';
+import { useScreenVisible } from '../visibility';
 
 export interface JarStageProps {
   width: number;
@@ -35,7 +36,9 @@ export interface JarStageProps {
 /**
  * The jar in its mihrab arch, plus the month-end sequence: the old jar is
  * corked and labelled, slides away to the shelf, the fresh jar appears and a
- * card invites the user to the month review.
+ * card invites the user to the month review. The old jar waits, unsealed,
+ * until the jar screen can actually be seen (its tab focused, the app in the
+ * foreground), so the moment never plays behind another tab or while away.
  */
 export function JarStage({ width, height }: JarStageProps) {
   const theme = useTheme();
@@ -43,8 +46,14 @@ export function JarStage({ width, height }: JarStageProps) {
   const justSealed = useJustSealed();
   const { acknowledgeSealed } = useMizanActions();
   const [seal, dispatch] = useReducer(sealReducer, justSealed, initialSealState);
+  const visible = useScreenVisible();
+  const onSealed = useCallback(() => dispatch({ type: 'sealed' }), []);
+  const onSlid = useCallback(() => dispatch({ type: 'slid' }), []);
 
   useEffect(() => {
+    // Cancel a ceremony whose jar left the list unacknowledged (Hijri offset
+    // change), then start one for whatever is newly sealed.
+    dispatch({ type: 'withdrawn', jars: justSealed });
     if (justSealed.length > 0) dispatch({ type: 'detected', jars: justSealed });
   }, [justSealed]);
 
@@ -67,8 +76,9 @@ export function JarStage({ width, height }: JarStageProps) {
             width={width}
             height={height}
             sliding={seal.phase === 'sliding'}
-            onSealed={() => dispatch({ type: 'sealed' })}
-            onSlid={() => dispatch({ type: 'slid' })}
+            visible={visible}
+            onSealed={onSealed}
+            onSlid={onSlid}
           />
         )}
       </View>
@@ -164,6 +174,8 @@ interface SealingJarProps {
   width: number;
   height: number;
   sliding: boolean;
+  /** The screen can be seen; the cork and label wait for it. */
+  visible: boolean;
   onSealed: () => void;
   onSlid: () => void;
 }
@@ -171,7 +183,7 @@ interface SealingJarProps {
 /** Safety net: move on even if an animation never reports back. */
 const SEAL_TIMEOUT_MS = 7000;
 
-function SealingJar({ jar, label, width, height, sliding, onSealed, onSlid }: SealingJarProps) {
+function SealingJar({ jar, label, width, height, sliding, visible, onSealed, onSlid }: SealingJarProps) {
   const theme = useTheme();
   const settings = useSettings();
   const hs = useHomeStrings();
@@ -188,8 +200,14 @@ function SealingJar({ jar, label, width, height, sliding, onSealed, onSlid }: Se
     }
   }, [jar.periodKey]);
 
+  // Armed the first time the jar is seen; once started, the sequence runs to
+  // its end even if the screen is left (the fallback still moves it on).
+  const [armed, setArmed] = useState(visible);
+  if (visible && !armed) setArmed(true);
+
   // Cork and label.
   useEffect(() => {
+    if (!armed) return;
     let done = false;
     const finish = () => {
       if (done) return;
@@ -207,8 +225,8 @@ function SealingJar({ jar, label, width, height, sliding, onSealed, onSlid }: Se
       clearTimeout(start);
       clearTimeout(fallback);
     };
-    // Runs once per sealed jar; the callbacks are stable dispatchers.
-  }, [jar.periodKey]); // eslint-disable-line
+    // Runs once per sealed jar, once armed (the callbacks are stable dispatchers).
+  }, [jar.periodKey, armed, reduced, onSealed]);
 
   // Slide to the shelf (towards the end edge), or a quiet fade under reduced motion.
   useEffect(() => {
@@ -221,7 +239,7 @@ function SealingJar({ jar, label, width, height, sliding, onSealed, onSlid }: Se
     });
     anim.start(() => onSlid());
     return () => anim.stop();
-  }, [sliding]); // eslint-disable-line
+  }, [sliding, progress, reduced, onSlid]);
 
   const direction = theme.isRTL ? -1 : 1;
   const style = {

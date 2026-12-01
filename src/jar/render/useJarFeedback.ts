@@ -6,10 +6,9 @@
  */
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { type FeedbackCue, type JarHaptic, type JarSound, Throttle } from '../feedbackCues';
 
-/* eslint-disable @typescript-eslint/no-require-imports */
 const SOURCES: Record<JarSound, number> = {
   clink1: require('../../../assets/sounds/clink-1.wav'),
   clink2: require('../../../assets/sounds/clink-2.wav'),
@@ -19,7 +18,6 @@ const SOURCES: Record<JarSound, number> = {
   drop: require('../../../assets/sounds/drop.wav'),
   cork: require('../../../assets/sounds/cork.wav'),
 };
-/* eslint-enable @typescript-eslint/no-require-imports */
 
 /** Players per sound, so two quick landings can overlap instead of cutting each other off. */
 const POOL = 2;
@@ -70,37 +68,27 @@ export interface JarFeedback {
   play(cue: FeedbackCue): void;
 }
 
-/** Sound and haptic feedback for the jar, honouring the user's settings. */
-export function useJarFeedback({ soundsEnabled, hapticsEnabled }: JarFeedbackOptions): JarFeedback {
-  const players = useRef(new Map<JarSound, { list: AudioPlayer[]; next: number }>());
-  const soundThrottle = useRef(new Throttle(45));
-  const hapticThrottle = useRef(new Throttle(70));
-  const settings = useRef({ soundsEnabled, hapticsEnabled });
-  settings.current = { soundsEnabled, hapticsEnabled };
+/** A feedback player whose settings can change, built once per jar. */
+export interface JarFeedbackController extends JarFeedback {
+  setSettings(settings: JarFeedbackOptions): void;
+  /** Releases the audio players. */
+  dispose(): void;
+}
 
-  useEffect(() => {
-    const map = players.current;
-    return () => {
-      for (const { list } of map.values()) {
-        for (const p of list) {
-          try {
-            p.remove();
-          } catch {
-            // already released
-          }
-        }
-      }
-      map.clear();
-    };
-  }, []);
+/** Builds the sound and haptic player. Players are created lazily, on the first sound. */
+export function createJarFeedback(initial: JarFeedbackOptions): JarFeedbackController {
+  const players = new Map<JarSound, { list: AudioPlayer[]; next: number }>();
+  const soundThrottle = new Throttle(45);
+  const hapticThrottle = new Throttle(70);
+  let settings = initial;
 
-  const playSound = useCallback((sound: JarSound, volume: number) => {
+  const playSound = (sound: JarSound, volume: number) => {
     try {
       ensureAudioMode();
-      let entry = players.current.get(sound);
+      let entry = players.get(sound);
       if (!entry) {
         entry = { list: Array.from({ length: POOL }, () => createAudioPlayer(SOURCES[sound])), next: 0 };
-        players.current.set(sound, entry);
+        players.set(sound, entry);
       }
       const player = entry.list[entry.next];
       entry.next = (entry.next + 1) % entry.list.length;
@@ -110,19 +98,41 @@ export function useJarFeedback({ soundsEnabled, hapticsEnabled }: JarFeedbackOpt
     } catch {
       // Audio unavailable: stay silent.
     }
-  }, []);
+  };
 
-  const play = useCallback(
-    (cue: FeedbackCue) => {
+  return {
+    play(cue) {
       const now = Date.now();
-      const { soundsEnabled: snd, hapticsEnabled: hap } = settings.current;
-      if (snd && cue.sounds.length && soundThrottle.current.allow(now)) {
+      if (settings.soundsEnabled && cue.sounds.length && soundThrottle.allow(now)) {
         for (const s of cue.sounds) playSound(s.sound, s.volume);
       }
-      if (hap && cue.haptic !== 'none' && hapticThrottle.current.allow(now)) haptic(cue.haptic);
+      if (settings.hapticsEnabled && cue.haptic !== 'none' && hapticThrottle.allow(now)) haptic(cue.haptic);
     },
-    [playSound],
-  );
+    setSettings(next) {
+      settings = next;
+    },
+    dispose() {
+      for (const { list } of players.values()) {
+        for (const p of list) {
+          try {
+            p.remove();
+          } catch {
+            // already released
+          }
+        }
+      }
+      players.clear();
+    },
+  };
+}
 
-  return useRef<JarFeedback>({ play: (cue) => play(cue) }).current;
+/** Sound and haptic feedback for the jar, honouring the user's settings. The returned object is stable. */
+export function useJarFeedback({ soundsEnabled, hapticsEnabled }: JarFeedbackOptions): JarFeedback {
+  const [feedback] = useState(() => createJarFeedback({ soundsEnabled, hapticsEnabled }));
+  // Layout effect so the settings are current before any passive effect plays a cue.
+  useLayoutEffect(() => {
+    feedback.setSettings({ soundsEnabled, hapticsEnabled });
+  }, [feedback, soundsEnabled, hapticsEnabled]);
+  useEffect(() => () => feedback.dispose(), [feedback]);
+  return feedback;
 }

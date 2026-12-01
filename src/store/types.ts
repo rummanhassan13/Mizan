@@ -3,9 +3,11 @@ import type { MonthSummary } from '../engine/summary';
 import type {
   CategoryKey,
   HabitKind,
+  HabitSeason,
   LocalDate,
   Marble,
   Period,
+  SalahPrayer,
   Schedule,
 } from '../engine/types';
 import type {
@@ -38,6 +40,8 @@ export interface NewHabitInput {
   /** One marble per unit up to the target (the five daily salah). */
   marblePerUnit?: boolean;
   excuseGroup?: 'salah_fasting';
+  /** Due only in this season (the Ramadan presets). */
+  season?: HabitSeason | null;
   reminders?: HabitReminder[];
   /** Index into the category's colour family; defaults to the first free shade. */
   shade?: number;
@@ -92,6 +96,11 @@ export interface ChipGroup {
 }
 
 /** Result of a log action, for animations and motivation lines. */
+export interface LogDoneOptions {
+  /** Which prayer this salah log was for. */
+  prayer?: SalahPrayer | null;
+}
+
 export interface LogOutcome {
   log: LogRecord;
   /** The habit's chip after the log. */
@@ -181,7 +190,22 @@ export interface MizanActions {
   deleteHabit(id: string): void;
   reorderHabits(ids: readonly string[]): void;
 
-  logDone(habitId: string, count?: number): LogOutcome;
+  /**
+   * Logs units of a good habit. `prayer` tags a salah log with the prayer it
+   * was for (one unit per prayer: the prayer tab and the salah chip use
+   * `logPrayer`, which checks the prayer isn't logged yet).
+   */
+  logDone(habitId: string, count?: number, opts?: LogDoneOptions): LogOutcome;
+  /**
+   * Logs one specific prayer on the salah habit. Returns null (and logs
+   * nothing) when that prayer is already logged today.
+   */
+  logPrayer(habitId: string, prayer: SalahPrayer): LogOutcome | null;
+  /**
+   * Undoes the log behind one of today's prayers (only that one, unlike
+   * `undoToday`, which takes back the newest log). Null when it isn't logged.
+   */
+  undoPrayer(habitId: string, prayer: SalahPrayer): LogRecord | null;
   logIntended(habitId: string): LogOutcome;
   logResisted(habitId: string): LogOutcome;
   logSlipped(habitId: string): LogOutcome;

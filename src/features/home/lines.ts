@@ -44,7 +44,13 @@ export function homeOpeningLine(input: OpeningInput): MotivationLine {
 export type LogEvent =
   | { type: 'done'; goldEarned: boolean; habitName: string; streak: number; previousFill: number; fill: number }
   | { type: 'intended' }
-  | { type: 'resisted'; logs: readonly Pick<Log, 'type' | 'createdAt' | 'undoneAt'>[]; haze: number }
+  | {
+      type: 'resisted';
+      logs: readonly Pick<Log, 'type' | 'createdAt' | 'undoneAt'>[];
+      haze: number;
+      /** Set when this resist completed a seventh day in a row: a gold marble dropped. */
+      gold?: { habitName: string; streak: number } | null;
+    }
   | { type: 'slipped'; haze: number }
   | { type: 'tawbah'; haze: number };
 
@@ -59,6 +65,9 @@ export function lineForEvent(event: LogEvent, language: Lang, date: LocalDate): 
     case 'intended':
       return null;
     case 'resisted':
+      if (event.gold) {
+        return streakLine({ language, date, habitName: event.gold.habitName, kind: 'bad', streak: event.gold.streak });
+      }
       return mercyLine({ language, date, event: 'resisted', resistedInARow: resistedRun(event.logs), haze: event.haze });
     case 'slipped':
       return mercyLine({ language, date, event: 'slipped', haze: event.haze });

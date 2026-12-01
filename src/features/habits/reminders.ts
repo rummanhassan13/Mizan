@@ -1,6 +1,8 @@
 import type { HabitReminder } from '../../db/types';
 import { RESOURCES, prayerLabel } from '../../i18n/labels';
 import type { AppLanguage } from '../../i18n/rtl';
+import { atClock, inQuietHours } from '../../notifications/time';
+import type { QuietHoursPrefs } from '../../notifications/types';
 import { PRAYERS, type PrayerName } from '../../prayer/times';
 import { fillTemplate } from './strings';
 
@@ -32,6 +34,17 @@ export function clampReminderOffset(minutes: number): number {
   const n = Number.isFinite(minutes) ? minutes : 0;
   const stepped = Math.round(n / REMINDER_OFFSET_STEP) * REMINDER_OFFSET_STEP;
   return Math.min(REMINDER_OFFSET_MAX, Math.max(REMINDER_OFFSET_MIN, stepped));
+}
+
+/**
+ * Whether a clock-time reminder falls inside quiet hours, where the planner
+ * drops it. Prayer-anchored reminders are exempt from quiet hours, so never.
+ */
+export function reminderInQuietHours(r: HabitReminder, quiet: QuietHoursPrefs | null | undefined): boolean {
+  if (r.kind !== 'clock' || !quiet) return false;
+  // Any fixed date works: quiet hours are a daily clock range.
+  const at = atClock('2000-01-03', r.time);
+  return at !== null && inQuietHours(at, quiet);
 }
 
 /** A stable identity for a reminder (for keys and duplicate checks). */

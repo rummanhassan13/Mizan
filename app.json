@@ -18,6 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "package": "app.mizan",
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -61,6 +62,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "color": "#C9A24B",
           "enableRemoteNotifications": false
         }
@@ -68,7 +70,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Mizan uses your approximate location once to calculate prayer times. It never leaves your phone.",
+          "locationWhenInUsePermission": "Mizan uses your approximate location to calculate prayer times on your phone. Mizan never sends it anywhere.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "isAndroidBackgroundLocationEnabled": false,

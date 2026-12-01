@@ -54,6 +54,34 @@ export function reconcile(
   return { known, fresh: arrivalOrder(fresh), removed, repented };
 }
 
+/**
+ * Updates the set of marbles playing the tawbah transformation after a
+ * reconcile: drops any that are no longer tawbah marbles and adds the newly
+ * repented ones with their starting (slipped) look. Returns `prev` itself
+ * when nothing changed, so React can skip the update.
+ */
+export function nextTransforming<V>(
+  prev: Readonly<Record<string, V>>,
+  isTawbah: (id: string) => boolean,
+  repented: readonly string[],
+  fromVisual: (id: string) => V | undefined,
+): Record<string, V> {
+  let next = prev as Record<string, V>;
+  for (const id of Object.keys(prev)) {
+    if (!isTawbah(id)) {
+      if (next === prev) next = { ...prev };
+      delete next[id];
+    }
+  }
+  for (const id of repented) {
+    const v = fromVisual(id);
+    if (v === undefined) continue;
+    if (next === prev) next = { ...prev };
+    next[id] = v;
+  }
+  return next;
+}
+
 /** Keeps the engine's chronological order but lets moon marbles arrive last, on top. */
 export function arrivalOrder(marbles: readonly Marble[]): Marble[] {
   return [...marbles.filter((m) => m.kind !== 'moon'), ...marbles.filter((m) => m.kind === 'moon')];

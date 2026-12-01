@@ -110,8 +110,17 @@ describe('prayer check-ins', () => {
     expect(Date.parse(checks[2].fireAt)).toBe(fajrTomorrow.getTime() - CHECK_IN_LEAD_MIN * 60_000);
   });
 
-  it("drops Isha's pre-dawn check-in inside quiet hours", () => {
+  it("moves Isha's pre-dawn check-in to just before quiet hours, while Isha's time is open", () => {
     const plan = planNotifications(input({ now: at(2026, 12, 2, 12, 30) }));
+    const isha = plan.find((n) => n.key === 'checkIn:2026-12-02:isha');
+    expect(isha).toBeDefined();
+    expect(hhmm(isha!.fireAt)).toBe('22:15');
+    expect(Date.parse(isha!.fireAt)).toBeGreaterThan(t.isha.getTime());
+  });
+
+  it("drops Isha's check-in when quiet hours leave no time after Isha", () => {
+    const quiet = { enabled: true, start: '17:00', end: '07:00' }; // London Isha is about 17:30
+    const plan = planNotifications(input({ now: at(2026, 12, 2, 12, 30), prefs: prefs({ quietHours: quiet }) }));
     expect(keys(ofKind(plan, 'checkIn'))).not.toContain('checkIn:2026-12-02:isha');
   });
 
@@ -123,6 +132,23 @@ describe('prayer check-ins', () => {
     const after = planNotifications(input({ now, todayLogs: logs3 }));
     expect(keys(after)).not.toContain('checkIn:2026-12-02:asr');
     expect(keys(after)).toContain('checkIn:2026-12-02:maghrib');
+  });
+
+  it('follows per-prayer logs: a prayer logged out of order has no check-in, the open ones keep theirs', () => {
+    const now = at(2026, 12, 2, 12, 30);
+    const quietOff = prefs({ quietHours: { enabled: false, start: '22:30', end: '06:00' } });
+    // Asr logged ahead of Dhuhr (and Fajr): Asr's check-in goes, Dhuhr's stays.
+    const asrOnly = [log('salah', '2026-12-02', { prayer: 'asr' })];
+    const plan = keys(ofKind(planNotifications(input({ now, todayLogs: asrOnly, prefs: quietOff })), 'checkIn'));
+    expect(plan).not.toContain('checkIn:2026-12-02:asr');
+    expect(plan).toEqual(expect.arrayContaining(['checkIn:2026-12-02:dhuhr', 'checkIn:2026-12-02:maghrib', 'checkIn:2026-12-02:isha']));
+    // Counting units in order would have treated that log as Fajr and still asked about Asr.
+    const mixed = [log('salah', '2026-12-02'), log('salah', '2026-12-02', { prayer: 'maghrib' })];
+    const plan2 = keys(ofKind(planNotifications(input({ now, todayLogs: mixed, prefs: quietOff })), 'checkIn'));
+    expect(plan2).toEqual(['checkIn:2026-12-02:dhuhr', 'checkIn:2026-12-02:asr', 'checkIn:2026-12-02:isha']);
+    // An undone tagged log brings the check-in back.
+    const undone = [log('salah', '2026-12-02', { prayer: 'asr', undoneAt: '2026-12-02T12:00:00.000Z' })];
+    expect(keys(planNotifications(input({ now, todayLogs: undone, prefs: quietOff })))).toContain('checkIn:2026-12-02:asr');
   });
 
   it('ignores undone logs and logs from other days', () => {
@@ -194,6 +220,36 @@ describe('habit reminders', () => {
       'habit:fast:2026-12-03:0',
       'habit:fast:2026-12-07:0',
     ]);
+  });
+
+  it('keeps prayer-anchored reminders inside quiet hours (after Fajr), drops clock ones', () => {
+    const afterFajr = habit({ id: 'adhkar', name: 'Morning adhkar', reminders: [{ kind: 'prayer', prayer: 'fajr', offsetMin: 10 }] });
+    // London Fajr is around 06:00 in December: quiet hours until 07:30 cover it.
+    const quiet = { enabled: true, start: '22:30', end: '07:30' };
+    const plan = ofKind(planNotifications(input({ habits: [afterFajr], prefs: prefs({ quietHours: quiet }) })), 'habit');
+    expect(plan).toHaveLength(7);
+    const fajr = prayerTimesFor(london, '2026-12-03', prayerSettings).fajr;
+    expect(Date.parse(plan.find((n) => n.key === 'habit:adhkar:2026-12-03:0')!.fireAt)).toBe(fajr.getTime() + 10 * 60_000);
+  });
+
+  it('names preset habits in the app language, custom names as typed', () => {
+    const adhkar = habit({ id: 'adhkar', name: 'Morning adhkar', presetKey: 'adhkar_morning', reminders: [{ kind: 'clock', time: '09:00' }] });
+    const renamed = habit({ id: 'mine', name: 'My own wird', presetKey: 'adhkar_evening', reminders: [{ kind: 'clock', time: '10:00' }] });
+    const ur = ofKind(planNotifications(input({ language: 'ur', habits: [adhkar, renamed] })), 'habit');
+    const urTitle = ur.find((n) => n.key === 'habit:adhkar:2026-12-02:0')!.title;
+    expect(urTitle).not.toBe('Morning adhkar');
+    expect(urTitle).not.toMatch(/[A-Za-z]/);
+    expect(ur.find((n) => n.key === 'habit:mine:2026-12-02:0')!.title).toBe('My own wird');
+    const en = ofKind(planNotifications(input({ habits: [adhkar] })), 'habit');
+    expect(en[0].title).toBe('Morning adhkar');
+  });
+
+  it('skips a Ramadan habit outside Ramadan', () => {
+    const fast = habit({ id: 'fast', season: 'ramadan', reminders: [{ kind: 'clock', time: '09:00' }] });
+    expect(ofKind(planNotifications(input({ habits: [fast] })), 'habit')).toHaveLength(0);
+    const ramadan = fromHijri({ year: 1448, month: 9, day: 10 });
+    const inside = ofKind(planNotifications(input({ habits: [fast], now: new Date(`${ramadan}T05:00:00`) })), 'habit');
+    expect(inside).toHaveLength(7);
   });
 
   it('drops reminders inside quiet hours and malformed times', () => {
@@ -279,6 +335,16 @@ describe('excused periods', () => {
     expect(keys(ofKind(plan, 'headsUp')).some((k) => k.includes('2026-12-03'))).toBe(false);
     expect(keys(ofKind(plan, 'headsUp')).some((k) => k.includes('2026-12-04'))).toBe(true);
     expect(keys(plan)).toContain('prayer:2026-12-03:asr');
+  });
+
+  it('turns the adhan into a neutral time marker on excused days, never "time for"', () => {
+    const excused = [{ id: 'e', start: '2026-12-03', end: '2026-12-03', scope: 'all' as const }];
+    const plan = planNotifications(input({ excused }));
+    expect(plan.find((n) => n.key === 'prayer:2026-12-03:asr')).toMatchObject({ title: 'Asr', body: 'Asr time has begun.' });
+    expect(ofKind(plan, 'prayer').filter((n) => n.key.includes('2026-12-03')).every((n) => !/time for/i.test(n.body))).toBe(true);
+    expect(plan.find((n) => n.key === 'prayer:2026-12-04:asr')?.body).toBe("It's time for Asr.");
+    const ur = planNotifications(input({ excused, language: 'ur' }));
+    expect(ur.find((n) => n.key === 'prayer:2026-12-03:asr')?.body).not.toBe('عصر کا وقت ہو گیا ہے۔');
   });
 });
 

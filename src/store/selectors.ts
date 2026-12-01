@@ -88,13 +88,21 @@ export function memoLast<A extends unknown[], R>(fn: (...args: A) => R): (...arg
 
 // Jars ----------------------------------------------------------------------
 
-type JarData = Pick<MizanData, 'habits' | 'logs' | 'excused' | 'settings'>;
+/** `jars` carries each jar's frozen capacity; without it sizes are worked out afresh. */
+type JarData = Pick<MizanData, 'habits' | 'logs' | 'excused' | 'settings'> & { jars?: readonly JarRecord[] };
+
+/** The capacity frozen on a period's jar row, if any. */
+export function frozenUnitsFor(jars: readonly JarRecord[] | undefined, period: Period) {
+  return jars?.find((j) => j.periodKey === period.key && j.periodType === period.mode)?.units ?? null;
+}
 
 /** Builds any period's jar from logs, judging nothing after `today`. */
 export function jarFor(d: JarData, period: Period, today: LocalDate): Jar {
   return buildJar({
+    frozenUnits: frozenUnitsFor(d.jars, period),
     habits: d.habits,
     logs: d.logs,
+    index: logIndex(d.logs),
     excused: d.excused,
     period,
     today: minDate(today, lastDayOf(period)),
@@ -113,7 +121,7 @@ const currentJarMemo = memoLast(
     today: LocalDate,
   ): CurrentJar => {
     const period = currentPeriod(settings, today);
-    const { marbles, fill } = jarFor({ habits, logs, excused, settings }, period, today);
+    const { marbles, fill } = jarFor({ habits, logs, excused, settings, jars }, period, today);
     return {
       period,
       label: periodLabel(period.key, period.mode),
@@ -224,7 +232,8 @@ export function chipFor(d: ChipData, habit: HabitRecord, date: LocalDate): Habit
   const hijri = lookupFor(d.settings.hijriOffset);
   const state = dayState(index, habit.id, date);
   const units = state?.units ?? 0;
-  const t = target(habit);
+  // The target in force on that date: an edit made later doesn't rewrite past days.
+  const t = target(habit, date);
   return {
     habit,
     scheduled: isScheduled(habit, date, hijri),

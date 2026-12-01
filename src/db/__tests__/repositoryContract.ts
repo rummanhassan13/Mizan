@@ -80,6 +80,7 @@ export function populate(repo: Repository): void {
   );
   repo.insertHabit(habitRecord({ id: 'b', kind: 'bad', categoryKey: 'huquq_ibad', sort: 1, niyyah: 'Guard the tongue' }));
   repo.insertLog(logRecord({ id: 'l1', habitId: 'a', count: 2 }));
+  repo.insertLog(logRecord({ id: 'l3', habitId: 'a', prayer: 'asr', createdAt: '2026-12-01T15:30:00.000Z' }));
   repo.insertLog(logRecord({ id: 'l2', habitId: 'b', type: 'slipped', createdAt: '2026-12-01T09:00:00.000Z' }));
   repo.setLogRepented('l2', '2026-12-01T10:00:00.000Z');
   repo.insertExcused({ id: 'e1', start: '2026-11-20', end: '2026-11-24', scope: 'salah_fasting', reason: 'private', createdAt: '2026-11-20T00:00:00.000Z' });
@@ -133,6 +134,22 @@ export function describeRepositoryContract(name: string, make: () => Repository)
         repo.insertHabit(h);
         expect(repo.getHabit('h1')).toEqual(h);
         expect(repo.getHabit('missing')).toBeNull();
+      });
+
+      it('round-trips season, rule history and archived stretches, and clears them', () => {
+        const h = habitRecord({
+          id: 'f',
+          season: 'ramadan',
+          pastRules: [{ until: '2026-12-05', schedule: { type: 'daily' }, targetCount: 1, marblePerUnit: false }],
+          pauses: [{ from: '2026-12-07', to: '2026-12-10' }],
+        });
+        repo.insertHabit(h);
+        expect(repo.getHabit('f')).toEqual(h);
+        const cleared = repo.updateHabit('f', { pastRules: undefined, pauses: [] }, '2026-12-11T00:00:00.000Z');
+        expect(cleared.pastRules).toBeUndefined();
+        expect(cleared.pauses).toBeUndefined();
+        expect(repo.getHabit('f')).toEqual(cleared);
+        expect(repo.getHabit('f')!.season).toBe('ramadan');
       });
 
       it('orders by sort and can hide archived habits', () => {
@@ -216,6 +233,28 @@ export function describeRepositoryContract(name: string, make: () => Repository)
         expect(repo.getLog('other-day')?.undoneAt).toBeNull();
       });
 
+      it('round-trips the prayer a salah log was for, and leaves it out when there is none', () => {
+        repo.insertLog(logRecord({ id: 'p', habitId: 'h', prayer: 'maghrib' }));
+        repo.insertLog(logRecord({ id: 'n', habitId: 'h', prayer: null }));
+        repo.insertLog(logRecord({ id: 'o', habitId: 'h' }));
+        expect(repo.getLog('p')?.prayer).toBe('maghrib');
+        expect(repo.getLog('n')).not.toHaveProperty('prayer');
+        expect(repo.getLog('o')).not.toHaveProperty('prayer');
+        expect(repo.listLogs({ habitId: 'h' }).map((l) => l.prayer ?? null)).toEqual(['maghrib', null, null]);
+      });
+
+      it('undoes one log by id, once', () => {
+        repo.insertLog(logRecord({ id: 'a', habitId: 'h', prayer: 'fajr', createdAt: '2026-12-01T05:00:00.000Z' }));
+        repo.insertLog(logRecord({ id: 'b', habitId: 'h', prayer: 'dhuhr', createdAt: '2026-12-01T13:00:00.000Z' }));
+        expect(repo.undoLog('a', 'T1')).toMatchObject({ id: 'a', undoneAt: 'T1', prayer: 'fajr' });
+        expect(repo.undoLog('a', 'T2')).toBeNull();
+        expect(repo.undoLog('missing', 'T3')).toBeNull();
+        expect(repo.getLog('a')?.undoneAt).toBe('T1');
+        expect(repo.getLog('b')?.undoneAt).toBeNull();
+        // The latest-log undo still works around it.
+        expect(repo.undoLatestLog('h', '2026-12-01', 'T4')?.id).toBe('b');
+      });
+
       it('sets and clears repentance', () => {
         repo.insertLog(logRecord({ id: 's', habitId: 'h', type: 'slipped' }));
         expect(repo.setLogRepented('s', 'R')?.repentedAt).toBe('R');
@@ -245,6 +284,16 @@ export function describeRepositoryContract(name: string, make: () => Repository)
         expect(repo.listJars().map((j) => j.periodKey)).toEqual(['2026-11', '2026-12']);
         expect(repo.getJar('2026-11')).toEqual(jarRecord({ periodKey: '2026-11', openedAt: '2026-11-01T00:00:00.000Z', sealedAt: 'S', summary }));
         expect(repo.getJar('1999-01')).toBeNull();
+      });
+
+      it('stores frozen capacity and the seal ceremony flag', () => {
+        const units = { '2026-12-01': { unit: 0.02, volume: 0.06 } };
+        repo.upsertJar(jarRecord({ periodKey: '2026-12', units }));
+        expect(repo.getJar('2026-12')).toEqual(jarRecord({ periodKey: '2026-12', units }));
+        repo.upsertJar(jarRecord({ periodKey: '2026-12', units, sealedAt: 'S', sealSeenAt: 'T' }));
+        expect(repo.getJar('2026-12')).toMatchObject({ units, sealSeenAt: 'T' });
+        repo.upsertJar(jarRecord({ periodKey: '2026-12', sealedAt: null }));
+        expect(repo.getJar('2026-12')).toEqual(jarRecord({ periodKey: '2026-12' }));
       });
 
       it('replaces positions per jar and drops them with the jar', () => {
@@ -285,7 +334,8 @@ export function describeRepositoryContract(name: string, make: () => Repository)
         expect(data).toEqual(JSON.parse(JSON.stringify(data)));
         expect(data.format).toBe('mizan-backup');
         expect(data.habits).toHaveLength(2);
-        expect(data.logs).toHaveLength(2);
+        expect(data.logs).toHaveLength(3);
+        expect(data.logs.find((l) => l.id === 'l3')?.prayer).toBe('asr');
         expect(data.marblePositions).toEqual([
           { jarKey: '2026-11', marbleId: 'good:a:2026-11-02:1', x: 10.5, y: 20.25, angle: 0.5 },
         ]);

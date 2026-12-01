@@ -26,6 +26,27 @@ const bySort = (a: HabitRecord, b: HabitRecord) =>
 const byJarAge = (a: JarRecord, b: JarRecord) =>
   a.openedAt < b.openedAt ? -1 : a.openedAt > b.openedAt ? 1 : a.periodKey < b.periodKey ? -1 : 1;
 
+/** Drops empty optional fields, as the SQLite repository reads them back. */
+function tidyHabit(h: HabitRecord): HabitRecord {
+  if (!h.excuseGroup) delete h.excuseGroup;
+  if (!h.season) delete h.season;
+  if (!h.pastRules?.length) delete h.pastRules;
+  if (!h.pauses?.length) delete h.pauses;
+  return h;
+}
+
+/** Drops an empty `prayer`, as the SQLite repository reads it back. */
+function tidyLog(l: LogRecord): LogRecord {
+  if (!l.prayer) delete l.prayer;
+  return l;
+}
+
+function tidyJar(j: JarRecord): JarRecord {
+  if (!j.units) delete j.units;
+  if (!j.sealSeenAt) delete j.sealSeenAt;
+  return j;
+}
+
 /**
  * An in-memory Repository with the same behaviour as the SQLite one,
  * including cascades (deleting a habit drops its logs; deleting a jar drops
@@ -72,14 +93,16 @@ export function createMemoryRepository(seed?: BackupData): Repository {
     getHabit: (id) => copy(habits.get(id) ?? null),
     insertHabit(habit) {
       if (habits.has(habit.id)) throw new Error(`Habit ${habit.id} already exists`);
-      habits.set(habit.id, copy(habit));
+      habits.set(habit.id, tidyHabit(copy(habit)));
     },
     updateHabit(id, patch, updatedAt) {
       const h = habits.get(id);
       if (!h) throw new Error(`Habit ${id} not found`);
       const next: HabitRecord = { ...h, ...copy(patch), updatedAt };
-      if ('excuseGroup' in patch && !patch.excuseGroup) delete next.excuseGroup;
-      habits.set(id, next);
+      for (const k of ['excuseGroup', 'season', 'pastRules', 'pauses'] as const) {
+        if (k in patch && patch[k] === undefined) delete next[k];
+      }
+      habits.set(id, tidyHabit(next));
       return copy(next);
     },
     deleteHabit(id) {
@@ -108,7 +131,7 @@ export function createMemoryRepository(seed?: BackupData): Repository {
     insertLog(log) {
       if (!habits.has(log.habitId)) throw new Error(`Habit ${log.habitId} not found`);
       if (logs.some((l) => l.id === log.id)) throw new Error(`Log ${log.id} already exists`);
-      logs.push(copy(log));
+      logs.push(tidyLog(copy(log)));
     },
     undoLatestLog(habitId: string, localDate: LocalDate, undoneAt: string) {
       const candidates = sortedLogs().filter(
@@ -118,6 +141,12 @@ export function createMemoryRepository(seed?: BackupData): Repository {
       if (!latest) return null;
       latest.undoneAt = undoneAt;
       return copy(latest);
+    },
+    undoLog(id, undoneAt) {
+      const l = logs.find((x) => x.id === id);
+      if (!l || l.undoneAt) return null;
+      l.undoneAt = undoneAt;
+      return copy(l);
     },
     setLogRepented(id, repentedAt) {
       const l = logs.find((x) => x.id === id);
@@ -145,7 +174,7 @@ export function createMemoryRepository(seed?: BackupData): Repository {
     listJars: () => copy([...jars.values()].sort(byJarAge)),
     getJar: (key) => copy(jars.get(key) ?? null),
     upsertJar(jar) {
-      jars.set(jar.periodKey, copy(jar));
+      jars.set(jar.periodKey, tidyJar(copy(jar)));
     },
     deleteJar(key) {
       jars.delete(key);

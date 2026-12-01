@@ -4,7 +4,8 @@ import { addDays, toLocalDate, weekday } from '../engine/dates';
 import { dayState, indexLogs, isMet } from '../engine/days';
 import { isActive, isExcused, isScheduled } from '../engine/schedule';
 import type { ExcusedPeriod, HijriLookup, LocalDate } from '../engine/types';
-import { locationFrom, prayerSettingsFrom } from '../prayer/today';
+import { habitDisplayName } from '../i18n/labels';
+import { locationFrom, prayerLogsOn, prayerSettingsFrom } from '../prayer/today';
 import { PRAYERS, prayerTimesFor, type DayTimes, type PrayerName } from '../prayer/times';
 import * as text from './strings';
 import {
@@ -33,16 +34,21 @@ import type {
  *
  * Rules, in order:
  * - Nothing at or before `now`, nothing past the window.
- * - Adhan reminders and heads-ups ignore quiet hours (the user asked for them).
- *   Check-ins and habit reminders inside quiet hours are dropped. Seasonal
- *   nudges have flexible times, so they move just outside quiet hours, or drop.
+ * - Adhan reminders and heads-ups ignore quiet hours (the user asked for them),
+ *   and so do habit reminders anchored to a prayer ("after Fajr"): the user
+ *   tied them to a prayer they are awake for. Clock-time habit reminders
+ *   inside quiet hours are dropped. Check-ins and seasonal nudges have
+ *   flexible times, so they move just outside quiet hours (a check-in stays
+ *   between its prayer and the next), or drop when nothing fits.
  * - At most 6 non-prayer reminders a day (habits, nudges, countdown); the
  *   Ramadan countdown goes first, then habits, then nudges, earliest first.
  * - At most 60 in total: every adhan reminder first, then the rest by time.
  * - Bad habits never appear by name; they get a neutral check-in.
  * - Excused periods: paused habits get no reminders; prayer heads-ups and
  *   check-ins pause; fast nudges pause; night and Friday nudges switch to
- *   dhikr and dua. Adhan-time reminders continue as time markers.
+ *   dhikr and dua. Adhan-time reminders continue as neutral time markers
+ *   ("Dhuhr time has begun"), never "It's time for Dhuhr".
+ * - Preset habits are named in the app's language, as the UI shows them.
  */
 
 export const DEFAULT_WINDOW_DAYS = 7;
@@ -54,6 +60,8 @@ export const CHECK_IN_LEAD_MIN = 20;
 interface Candidate {
   n: PlannedNotification;
   at: number;
+  /** Kept inside quiet hours (adhan, heads-up, prayer-anchored habit reminders). */
+  quietExempt: boolean;
 }
 
 /** Channel each kind is delivered on. */
@@ -116,11 +124,13 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
     t: text.Text,
     ref: string | null,
     extra: Record<string, string> = {},
+    quietExempt = kind === 'prayer' || kind === 'headsUp',
   ) => {
     if (!at || !Number.isFinite(at.getTime())) return;
     const date = toLocalDate(at);
     out.push({
       at: at.getTime(),
+      quietExempt,
       n: {
         key,
         kind,
@@ -141,7 +151,11 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
     const friday = weekday(d) === 5;
     const paused = coveredByExcuse(d, input.excused);
     for (const p of PRAYERS) {
-      if (prefs.prayerReminders) add('prayer', `prayer:${d}:${p}`, t[p], text.adhanText(p, friday, lang), p);
+      if (prefs.prayerReminders) {
+        // On excused days salah is paused: the adhan stays only as a neutral time marker.
+        const t2 = paused ? text.prayerTimeMarkerText(p, friday, lang) : text.adhanText(p, friday, lang);
+        add('prayer', `prayer:${d}:${p}`, t[p], t2, p);
+      }
       const lead = Math.floor(prefs.prayerHeadsUpMin);
       if (lead > 0 && !paused) {
         add('headsUp', `headsUp:${d}:${p}`, plusMinutes(t[p], -lead), text.headsUpText(p, lead, friday, lang), p);
@@ -163,14 +177,20 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
     isScheduled(salahHabit, today, hijri) &&
     !coveredByExcuse(today, input.excused)
   ) {
-    const units = dayState(logIndex, salahHabit.id, today)?.units ?? 0;
+    // Per prayer: "Prayed Asr?" only when Asr itself isn't logged, whatever
+    // else is (older untagged logs count in order from Fajr).
+    const logged = prayerLogsOn(input.todayLogs, salahHabit.id, today);
     const tomorrowFajr = timesOn(addDays(today, 1))?.fajr ?? null;
     const friday = weekday(today) === 5;
     PRAYERS.forEach((p, i) => {
-      if (i < units || !tomorrowFajr) return;
+      if (logged[p] !== null || !tomorrowFajr) return;
       const next = i < PRAYERS.length - 1 ? todayTimes[PRAYERS[i + 1]] : tomorrowFajr;
-      const at = plusMinutes(next, -CHECK_IN_LEAD_MIN);
-      if (at.getTime() < plusMinutes(todayTimes[p], 10).getTime()) return;
+      const earliest = plusMinutes(todayTimes[p], 10);
+      const latest = plusMinutes(next, -CHECK_IN_LEAD_MIN);
+      if (latest.getTime() < earliest.getTime()) return;
+      // The Isha check-in would land before tomorrow's Fajr, usually in quiet
+      // hours: move it to the latest calm moment while Isha's time is still open.
+      const at = shiftOutOfQuiet(latest, prefs.quietHours, { earliest, latest });
       add('checkIn', `checkIn:${today}:${p}`, at, text.checkInText(p, friday, lang), p, { habitId: salahHabit.id });
     });
   }
@@ -197,6 +217,7 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
       reminders.forEach((r, idx) => {
         let at: Date | null = null;
         let anchor: { prayer: PrayerName; before: boolean } | null = null;
+        const name = habitDisplayName(habit, lang);
         if (r.kind === 'clock') {
           at = atClock(d, r.time);
         } else {
@@ -206,8 +227,9 @@ export function planNotifications(input: PlannerInput): PlannedNotification[] {
           anchor = { prayer: r.prayer, before: r.offsetMin < 0 };
         }
         const t =
-          habit.kind === 'bad' ? text.neutralCheckInText(lang) : text.goodHabitText(habit.name, anchor, lang);
-        add('habit', `habit:${safeKeyPart(habit.id)}:${d}:${idx}`, at, t, habit.id, { habitId: habit.id });
+          habit.kind === 'bad' ? text.neutralCheckInText(lang) : text.goodHabitText(name, anchor, lang);
+        // A prayer-anchored reminder follows a prayer the user is awake for, so quiet hours don't drop it.
+        add('habit', `habit:${safeKeyPart(habit.id)}:${d}:${idx}`, at, t, habit.id, { habitId: habit.id }, anchor !== null);
       });
     }
   }
@@ -309,8 +331,7 @@ function finalize(
   const inWindow = all.filter((c) => {
     if (c.at < earliest || c.at >= o.windowEnd || seen.has(c.n.key)) return false;
     seen.add(c.n.key);
-    if (c.n.kind === 'prayer' || c.n.kind === 'headsUp') return true;
-    return !inQuietHours(new Date(c.at), o.quiet);
+    return c.quietExempt || !inQuietHours(new Date(c.at), o.quiet);
   });
 
   // Per-day cap on non-prayer reminders.

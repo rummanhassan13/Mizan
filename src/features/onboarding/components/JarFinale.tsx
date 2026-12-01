@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
+import { periodLabel } from '../../../calendar/hijri';
 import type { MarblePosition } from '../../../db/types';
 import { habitDisplayName, useLanguage, useTranslation } from '../../../i18n';
 import { JarView, type Positions } from '../../../jar';
-import { useCurrentJar, useHabitChips, useMizanActions, useSettings } from '../../../store';
+import { getBoundMizanStore, useCurrentJar, useHabitChips, useMizanActions, useSettings } from '../../../store';
 import { useTheme } from '../../../theme';
 import { Button, HabitChip, Screen, Text } from '../../../ui';
 import { syncRemindersSoon } from '../../habits/sync';
+import { logChipDone } from '../../home/salahChip';
+import { finaleChips } from '../finale';
 import { useOnboardingStrings } from '../useOnboardingStrings';
 
 function toPositions(rows: readonly MarblePosition[]): Positions {
@@ -24,8 +27,9 @@ export interface JarFinaleProps {
 }
 
 /**
- * The end of onboarding: the new, empty jar and today's habits. The user
- * taps a habit to drop their own first marble (a real log, never a fake one).
+ * The end of onboarding: the new, empty jar and the habits just chosen. The
+ * user taps a habit (or "Resisted" on a bad one) to drop their own first
+ * marble: a real log, never a fake one.
  */
 export function JarFinale({ onDone }: JarFinaleProps) {
   const { t } = useTranslation();
@@ -41,28 +45,31 @@ export function JarFinale({ onDone }: JarFinaleProps) {
 
   const jarWidth = Math.min(width - 32, 340);
   const jarHeight = Math.round(jarWidth * 1.25);
-  const today = chips.filter((c) => c.habit.kind === 'good' && c.scheduled && !c.excused);
+  const today = finaleChips(chips);
   const dropped = jar.marbles.length > 0;
+  // Nothing left to tap (only paused habits): going to the jar is the way on.
+  const goPrimary = dropped || today.length === 0;
 
-  const log = (habitId: string) => {
+  /** Logs a real first marble; a refused log (archived, wrong kind) is ignored to keep the moment calm. */
+  const run = (fn: () => unknown) => {
     try {
-      actions.logDone(habitId);
+      fn();
       syncRemindersSoon();
     } catch {
-      // Archived or wrong kind cannot happen here; ignore to keep the moment calm.
+      // Cannot happen for the habits just added.
     }
   };
 
   return (
     <Screen
-      footer={<Button label={o('goToJar')} onPress={onDone} size="lg" fullWidth variant={dropped ? 'primary' : 'secondary'} testID="onboarding-go-to-jar" />}
+      footer={<Button label={o('goToJar')} onPress={onDone} size="lg" fullWidth variant={goPrimary ? 'primary' : 'secondary'} testID="onboarding-go-to-jar" />}
     >
       <View style={{ gap: theme.spacing.xs }}>
         <Text variant="title" accessibilityRole="header">
           {o('readyTitle')}
         </Text>
         <Text variant="body" tone="muted" accessibilityLiveRegion="polite">
-          {dropped ? o('readyFirstDropped') : t('onboarding.habits.firstMarble')}
+          {dropped ? o('readyFirstDropped') : today.length > 0 ? t('onboarding.habits.firstMarble') : o('readyNothingToTap')}
         </Text>
       </View>
 
@@ -85,7 +92,11 @@ export function JarFinale({ onDone }: JarFinaleProps) {
           colorScheme={theme.scheme}
           width={jarWidth}
           height={jarHeight}
-          accessibilityLabel={t('jar.jarA11y', { label: jar.label, percent: Math.round(jar.fill * 100), count: jar.marbles.length })}
+          accessibilityLabel={t('jar.jarA11y', {
+            label: periodLabel(jar.period.key, jar.period.mode, lang),
+            percent: Math.round(Math.min(1, jar.fill) * 100),
+            count: jar.marbles.length,
+          })}
         />
       </View>
 
@@ -103,10 +114,14 @@ export function JarFinale({ onDone }: JarFinaleProps) {
             done={c.met}
             intended={c.intended}
             scheduled={c.scheduled}
+            resisted={c.resisted}
+            slipped={c.slipped}
             streak={c.streak}
             reducedMotion={theme.reducedMotion}
-            onPress={() => log(c.habit.id)}
-            onLongPress={c.canUndo ? () => actions.undoToday(c.habit.id) : undefined}
+            onPress={() => run(() => logChipDone(actions, getBoundMizanStore().getState(), c.habit, new Date()))}
+            onResisted={() => run(() => actions.logResisted(c.habit.id))}
+            onSlipped={() => run(() => actions.logSlipped(c.habit.id))}
+            onLongPress={c.canUndo ? () => run(() => actions.undoToday(c.habit.id)) : undefined}
             testID={`finale-chip-${c.habit.presetKey ?? c.habit.id}`}
           />
         ))}

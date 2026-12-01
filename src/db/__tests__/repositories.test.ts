@@ -51,6 +51,48 @@ describeSqlite('sqlite', () => {
       }
     });
 
+    it('upgrades a version 1 database: sealed jars keep their ceremony done, Ramadan presets get their season', () => {
+      const client = openNodeSqlite();
+      migrate(client, MIGRATIONS.slice(0, 1));
+      client.execSync(`
+        INSERT INTO habits (id, category_key, name, kind, schedule, created_on, created_at, updated_at, preset_key)
+        VALUES ('f', 'huquq_allah', 'Fasting', 'good', '{"type":"daily"}', '2026-11-01', 'c', 'u', 'ramadan_fast'),
+               ('w', 'body', 'Water', 'good', '{"type":"daily"}', '2026-11-01', 'c', 'u', 'water');
+        INSERT INTO jars (period_key, period_type, label, opened_at, sealed_at) VALUES
+          ('2026-11', 'gregorian', 'November 2026', 'o', 'S'),
+          ('2026-12', 'gregorian', 'December 2026', 'o', NULL);
+      `);
+      expect(migrate(client)).toBe(1);
+      const repo = createSqliteRepository(client);
+      expect(repo.getHabit('f')).toMatchObject({ season: 'ramadan' });
+      expect(repo.getHabit('w')!.season).toBeUndefined();
+      expect(repo.getHabit('w')!.pastRules).toBeUndefined();
+      expect(repo.getJar('2026-11')).toMatchObject({ sealedAt: 'S', sealSeenAt: 'S' });
+      expect(repo.getJar('2026-12')!.sealSeenAt).toBeUndefined();
+    });
+
+    it('upgrades a version 2 database: existing logs have no prayer and new ones can carry one', () => {
+      const client = openNodeSqlite();
+      migrate(client, MIGRATIONS.slice(0, 2));
+      client.execSync(`
+        INSERT INTO habits (id, category_key, name, kind, schedule, created_on, created_at, updated_at, preset_key, target_count, marble_per_unit)
+        VALUES ('s', 'huquq_allah', 'Salah', 'good', '{"type":"daily"}', '2026-11-01', 'c', 'u', 'salah', 5, 1);
+        INSERT INTO logs (id, habit_id, local_date, hijri_date, type, count, created_at)
+        VALUES ('old', 's', '2026-12-01', '1448-06-11', 'done', 2, '2026-12-01T05:00:00.000Z');
+      `);
+      expect(migrate(client)).toBe(2);
+      const repo = createSqliteRepository(client);
+      expect(repo.getLog('old')).not.toHaveProperty('prayer');
+      expect(repo.getLog('old')).toMatchObject({ count: 2, undoneAt: null });
+      repo.insertLog({ ...repo.getLog('old')!, id: 'new', count: 1, prayer: 'asr', createdAt: '2026-12-01T15:30:00.000Z' });
+      expect(repo.getLog('new')?.prayer).toBe('asr');
+      expect(() =>
+        client.execSync(
+          "INSERT INTO logs (id, habit_id, local_date, hijri_date, type, created_at, prayer) VALUES ('bad', 's', '2026-12-01', 'h', 'done', 'c', 'sunrise')",
+        ),
+      ).toThrow();
+    });
+
     it('does not create the content agent’s table', () => {
       const client = openNodeSqlite();
       migrate(client);

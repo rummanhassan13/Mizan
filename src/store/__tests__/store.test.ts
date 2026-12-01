@@ -1,4 +1,5 @@
 import { toHijri } from '../../calendar/hijri';
+import { prayerLogsOn } from '../../prayer/today';
 import { hijriDateKey } from '../createStore';
 import { HabitValidationError } from '../habitFactory';
 import { buildHabitChips, buildMonthReview, selectCurrentJar, selectShelf } from '../selectors';
@@ -175,6 +176,76 @@ describe('undo', () => {
     t.advanceDays(1);
     expect(t.store.getState().undoToday(id)).toBeNull();
     expect(t.repo.getLog(log.id)?.undoneAt).toBeNull();
+  });
+});
+
+describe('per-prayer salah logging', () => {
+  const goodIds = (t: ReturnType<typeof onboarded>, id: string) =>
+    selectCurrentJar(t.store.getState())
+      .marbles.filter((m) => m.kind === 'good' && m.habitId === id)
+      .map((m) => m.id);
+
+  it('tags a log with its prayer and keeps the in-order marble ids', () => {
+    const t = onboarded();
+    const id = habitId(t, 'salah');
+    const asr = t.store.getState().logPrayer(id, 'asr');
+    expect(asr?.log.prayer).toBe('asr');
+    expect(t.repo.getLog(asr!.log.id)?.prayer).toBe('asr');
+    const fajr = t.store.getState().logDone(id, 1, { prayer: 'fajr' });
+    expect(fajr.log.prayer).toBe('fajr');
+    expect(prayerLogsOn(t.store.getState().logs, id, '2026-12-01')).toEqual({
+      fajr: fajr.log.id,
+      dhuhr: null,
+      asr: asr!.log.id,
+      maghrib: null,
+      isha: null,
+    });
+    // Marbles are numbered by unit, whichever prayer each unit was for.
+    expect(goodIds(t, id)).toEqual([`good:${id}:2026-12-01:1`, `good:${id}:2026-12-01:2`]);
+    expect(chip(t, id)).toMatchObject({ units: 2, met: false });
+  });
+
+  it('refuses to log a prayer twice, and an unknown prayer', () => {
+    const t = onboarded();
+    const id = habitId(t, 'salah');
+    expect(t.store.getState().logPrayer(id, 'maghrib')).not.toBeNull();
+    expect(t.store.getState().logPrayer(id, 'maghrib')).toBeNull();
+    expect(chip(t, id).units).toBe(1);
+    expect(() => t.store.getState().logPrayer(id, 'sunrise' as never)).toThrow(/Unknown prayer/);
+    expect(() => t.store.getState().logDone(id, 1, { prayer: 'tahajjud' as never })).toThrow(/Unknown prayer/);
+  });
+
+  it('undoes exactly the prayer asked for; the newest marble id is the one that goes', () => {
+    const t = onboarded();
+    const id = habitId(t, 'salah');
+    const s = () => t.store.getState();
+    s().logPrayer(id, 'fajr');
+    const dhuhr = s().logPrayer(id, 'dhuhr')!;
+    s().logPrayer(id, 'asr');
+    const undone = s().undoPrayer(id, 'dhuhr');
+    expect(undone).toMatchObject({ id: dhuhr.log.id, prayer: 'dhuhr' });
+    expect(undone?.undoneAt).not.toBeNull();
+    const logged = prayerLogsOn(s().logs, id, s().today);
+    expect([logged.fajr !== null, logged.dhuhr, logged.asr !== null]).toEqual([true, null, true]);
+    expect(goodIds(t, id)).toEqual([`good:${id}:2026-12-01:1`, `good:${id}:2026-12-01:2`]);
+    expect(s().undoPrayer(id, 'dhuhr')).toBeNull();
+    expect(s().undoPrayer(id, 'isha')).toBeNull();
+    // Nothing is deleted.
+    expect(s().logs.filter((l) => l.habitId === id)).toHaveLength(3);
+  });
+
+  it('reads older untagged logs in order and fills around tagged ones', () => {
+    const t = onboarded();
+    const id = habitId(t, 'salah');
+    const s = () => t.store.getState();
+    s().logDone(id); // before per-prayer logging: no prayer
+    s().logPrayer(id, 'asr');
+    const logged = prayerLogsOn(s().logs, id, s().today);
+    expect(Object.entries(logged).filter(([, v]) => v).map(([k]) => k)).toEqual(['fajr', 'asr']);
+    // Fajr is taken by the old log, so it can't be logged again.
+    expect(s().logPrayer(id, 'fajr')).toBeNull();
+    expect(s().logPrayer(id, 'dhuhr')).not.toBeNull();
+    expect(chip(t, id).units).toBe(3);
   });
 });
 

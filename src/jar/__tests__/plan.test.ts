@@ -1,6 +1,7 @@
 import type { Marble, MarbleKind } from '../../engine/types';
 import { CALM_STEPS, MAX_BODY_STEPS } from '../constants';
 import {
+  nextTransforming,
   arrivalOrder,
   hitTest,
   marbleContentKey,
@@ -124,5 +125,32 @@ describe('marbleContentKey', () => {
     expect(marbleContentKey(a)).toBe(marbleContentKey([...a]));
     expect(marbleContentKey(a)).not.toBe(marbleContentKey([marble('a'), marble('b', 'slipped')]));
     expect(marbleContentKey(a)).not.toBe(marbleContentKey([marble('a')]));
+  });
+});
+
+describe('nextTransforming', () => {
+  const tawbah = new Set(['a', 'b']);
+  const isTawbah = (id: string) => tawbah.has(id);
+  const from = (id: string) => (id === 'missing' ? undefined : `slipped-${id}`);
+
+  it('returns the same object when nothing changes', () => {
+    const prev = { a: 'slipped-a' };
+    expect(nextTransforming(prev, isTawbah, [], from)).toBe(prev);
+  });
+
+  it('adds newly repented marbles with their slipped look', () => {
+    expect(nextTransforming({}, isTawbah, ['b'], from)).toEqual({ b: 'slipped-b' });
+  });
+
+  it('drops marbles that are no longer tawbah (undone or removed)', () => {
+    const prev = { a: 'slipped-a', c: 'slipped-c' };
+    const next = nextTransforming(prev, isTawbah, [], from);
+    expect(next).toEqual({ a: 'slipped-a' });
+    expect(prev).toEqual({ a: 'slipped-a', c: 'slipped-c' });
+  });
+
+  it('skips repented ids it cannot draw', () => {
+    const prev = {};
+    expect(nextTransforming(prev, isTawbah, ['missing'], from)).toBe(prev);
   });
 });

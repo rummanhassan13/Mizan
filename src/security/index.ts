@@ -3,6 +3,7 @@
  * Screens import from here.
  */
 export { LockGate, type LockGateProps } from './LockGate';
+export { useAppUncovered, AppUncoveredContext } from './uncovered';
 export { LockScreen, type LockScreenProps } from './components/LockScreen';
 export { PinPad, type PinPadProps } from './components/PinPad';
 

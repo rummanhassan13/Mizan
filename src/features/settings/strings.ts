@@ -19,6 +19,7 @@ const en = {
   remindersOn: '{{count}} on',
   remindersAllOff: 'All off',
   excusedOnNow: 'On now',
+  excusedEndsTodayValue: 'Ends today',
   habitsLink: 'Your habits',
   habitsLinkHint: 'Add, edit, reorder or archive',
   privacyMore: 'Slips, tawbah and excused-day reasons never leave this phone and never appear on anything you share. Backups are encrypted with your passphrase before they leave the app.',
@@ -71,6 +72,10 @@ const en = {
   excusedDeleteTitle: 'Delete this period?',
   excusedDeleteBody: 'Those days will count as ordinary days again, which can change streaks in that month.',
   excusedEnded: 'Excused period ended.',
+  excusedEndsToday: 'Ends today',
+  excusedEndsTodayNote: 'Today still counts as excused. From tomorrow your habits count as usual.',
+  excusedResume: 'Keep it going',
+  excusedResumed: 'Excused period resumed.',
 
   // App lock
   lockOnStatus: 'App lock is on',
@@ -123,6 +128,19 @@ const en = {
   deleteFinal: 'Delete everything now',
   deleting: 'Deleting…',
   deleteFailed: 'Something went wrong while deleting. Please try again.',
+
+  // Privacy policy (plain language)
+  privacyPolicyHint: 'What Mizan keeps, where, and who can see it',
+  privacyPolicyIntro: 'Mizan holds a record of your worship and your slips, so it is built to keep that record with you. In plain words:',
+  privacyPolicyAccount: 'There is no account and there are no ads. Mizan never asks who you are.',
+  privacyPolicyStorage: 'Your habits, logs, jars, slips, tawbah and excused days are stored in the app on this phone. Mizan has no server of its own that receives them.',
+  privacyPolicyNoAnalytics: 'Mizan sends no analytics about your habits.',
+  privacyPolicyLocation: 'Your location is used only to work out prayer times. If you use the phone’s location, the phone’s own place lookup may name your city; you can pick a city from the list instead.',
+  privacyPolicyReminders: 'Reminders are scheduled on this phone. Nothing is sent to a server to deliver them.',
+  privacyPolicySharing: 'Slips, tawbah and excused-day reasons never appear on anything you share.',
+  privacyPolicyBackups: 'Backups are encrypted with your passphrase before they leave the app. Without the passphrase they cannot be read.',
+  privacyPolicyReport: 'Reporting a problem opens a web page in your browser. Only what you choose to write there is sent.',
+  privacyPolicyDelete: 'Delete everything (in Settings) removes all of it from this phone at once. Uninstalling the app removes it too.',
 } as const;
 
 type Key = keyof typeof en;
@@ -137,6 +155,7 @@ const ur: Record<Key, string> = {
   remindersOn: '{{count}} آن',
   remindersAllOff: 'سب بند',
   excusedOnNow: 'ابھی جاری',
+  excusedEndsTodayValue: 'آج ختم',
   habitsLink: 'آپ کی عادتیں',
   habitsLinkHint: 'شامل کریں، ترمیم کریں، ترتیب دیں یا محفوظ کریں',
   privacyMore: 'لغزشیں، توبہ اور رخصت کے دنوں کی وجوہات کبھی اس فون سے باہر نہیں جاتیں اور کسی شیئر کی گئی چیز پر نظر نہیں آتیں۔ بیک اپ ایپ سے نکلنے سے پہلے آپ کے پاس فریز سے خفیہ کیے جاتے ہیں۔',
@@ -185,6 +204,10 @@ const ur: Record<Key, string> = {
   excusedDeleteTitle: 'یہ مدت مٹا دیں؟',
   excusedDeleteBody: 'وہ دن دوبارہ عام دن شمار ہوں گے، جس سے اس مہینے کا تسلسل بدل سکتا ہے۔',
   excusedEnded: 'رخصت کی مدت ختم ہو گئی۔',
+  excusedEndsToday: 'آج ختم ہو رہی ہے',
+  excusedEndsTodayNote: 'آج کا دن ابھی رخصت میں شمار ہے۔ کل سے آپ کی عادتیں معمول کے مطابق شمار ہوں گی۔',
+  excusedResume: 'جاری رکھیں',
+  excusedResumed: 'رخصت کی مدت دوبارہ جاری ہو گئی۔',
 
   lockOnStatus: 'ایپ لاک آن ہے',
   lockOffStatus: 'ایپ لاک بند ہے',
@@ -234,6 +257,18 @@ const ur: Record<Key, string> = {
   deleteFinal: 'ابھی سب کچھ مٹا دیں',
   deleting: 'مٹایا جا رہا ہے…',
   deleteFailed: 'مٹاتے ہوئے کچھ غلط ہو گیا۔ براہ کرم دوبارہ کوشش کریں۔',
+
+  privacyPolicyHint: 'میزان کیا رکھتا ہے، کہاں، اور اسے کون دیکھ سکتا ہے',
+  privacyPolicyIntro: 'میزان آپ کی عبادت اور لغزشوں کا ریکارڈ رکھتا ہے، اس لیے اسے اس طرح بنایا گیا ہے کہ یہ ریکارڈ آپ ہی کے پاس رہے۔ سادہ الفاظ میں:',
+  privacyPolicyAccount: 'نہ کوئی اکاؤنٹ ہے نہ اشتہار۔ میزان کبھی نہیں پوچھتا کہ آپ کون ہیں۔',
+  privacyPolicyStorage: 'آپ کی عادتیں، اندراجات، مرتبان، لغزشیں، توبہ اور رخصت کے دن اسی فون پر ایپ میں محفوظ رہتے ہیں۔ میزان کا اپنا کوئی سرور نہیں جو انہیں وصول کرے۔',
+  privacyPolicyNoAnalytics: 'میزان آپ کی عادتوں کے بارے میں کوئی تجزیاتی معلومات نہیں بھیجتا۔',
+  privacyPolicyLocation: 'آپ کا مقام صرف نماز کے اوقات نکالنے کے لیے استعمال ہوتا ہے۔ اگر آپ فون کا مقام استعمال کریں تو فون کی اپنی سروس آپ کے شہر کا نام تلاش کر سکتی ہے؛ اس کے بجائے آپ فہرست سے شہر چن سکتے ہیں۔',
+  privacyPolicyReminders: 'یاد دہانیاں اسی فون پر طے ہوتی ہیں۔ انہیں پہنچانے کے لیے کسی سرور کو کچھ نہیں بھیجا جاتا۔',
+  privacyPolicySharing: 'لغزشیں، توبہ اور رخصت کی وجوہات کسی بھی شیئر کی گئی چیز پر کبھی نظر نہیں آتیں۔',
+  privacyPolicyBackups: 'بیک اپ ایپ سے نکلنے سے پہلے آپ کے پاس فریز سے خفیہ کیے جاتے ہیں۔ پاس فریز کے بغیر انہیں پڑھا نہیں جا سکتا۔',
+  privacyPolicyReport: 'مسئلے کی اطلاع دینے سے آپ کے براؤزر میں ایک صفحہ کھلتا ہے۔ صرف وہی بھیجا جاتا ہے جو آپ وہاں لکھنا چاہیں۔',
+  privacyPolicyDelete: '«سب کچھ مٹا دیں» (ترتیبات میں) یہ سب کچھ ایک ساتھ اس فون سے ہٹا دیتا ہے۔ ایپ ان انسٹال کرنے سے بھی یہ ہٹ جاتا ہے۔',
 };
 
 const TABLE: Record<AppLanguage, Record<Key, string>> = { en, ur };

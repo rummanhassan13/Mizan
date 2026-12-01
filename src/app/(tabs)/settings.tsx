@@ -1,16 +1,17 @@
 import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import { DEFAULT_ISSUES_URL, getContentPack } from '../../content';
 import { useLanguage, useTranslation, type AppLanguage } from '../../i18n';
 import { methodSummary, prayerSettingsFrom } from '../../prayer';
-import { useMizanActions, useOpenExcused, useSettings, useToday } from '../../store';
+import { useExcusedPeriods, useMizanActions, useSettings, useToday } from '../../store';
 import type { MonthMode } from '../../calendar/hijri';
 import type { ThemePreference } from '../../store';
 import { useTheme } from '../../theme';
 import { Header, ListItem, ListSection, Screen, SegmentedControl, Stepper, Text, TextField, Toggle } from '../../ui';
 import { contentReviewSummary, versionLabel } from '../../features/settings/about';
+import { excusedStatus } from '../../features/settings/excused';
 import { placeSummary } from '../../features/settings/location';
 import { anyReminderOn, sunnahOnCount } from '../../features/settings/notifications';
 import { hijriPreview, OFFSET_RANGE, signOf } from '../../features/settings/offset';
@@ -29,12 +30,16 @@ export default function SettingsScreen() {
   const settings = useSettings();
   const today = useToday();
   const { setSettings } = useMizanActions();
-  const openExcused = useOpenExcused();
+  const excused = excusedStatus(useExcusedPeriods(), today);
   const lock = useLockStatus();
   const switchLanguage = useLanguageSwitch();
   const [name, setName] = useState(settings.name);
-
-  useEffect(() => setName(settings.name), [settings.name]);
+  // Follow a name changed elsewhere (backup restore), adjusting during render.
+  const [savedName, setSavedName] = useState(settings.name);
+  if (savedName !== settings.name) {
+    setSavedName(settings.name);
+    setName(settings.name);
+  }
 
   const hijriToday = hijriPreview(today, settings.hijriOffset, lang);
   const place = placeSummary(settings, lang);
@@ -179,7 +184,7 @@ export default function SettingsScreen() {
 
       <ListSection title={t('settings.sections.notifications')}>
         <ListItem icon="bell" title={s('remindersLink')} value={remindersValue} onPress={go('/settings/notifications')} testID="settings-notifications" />
-        <ListItem icon="moon" title={t('settings.excused.title')} value={openExcused.length > 0 ? s('excusedOnNow') : t('common.off')} onPress={go('/settings/excused')} testID="settings-excused" />
+        <ListItem icon="moon" title={t('settings.excused.title')} value={excused === 'on' ? s('excusedOnNow') : excused === 'endsToday' ? s('excusedEndsTodayValue') : t('common.off')} onPress={go('/settings/excused')} testID="settings-excused" />
         <ListItem icon="sparkle" title={s('habitsLink')} subtitle={s('habitsLinkHint')} onPress={go('/habits')} testID="settings-habits" />
       </ListSection>
 
@@ -210,6 +215,13 @@ export default function SettingsScreen() {
           testID="settings-lock"
         />
         <ListItem icon="backup" title={t('settings.backup.title')} subtitle={t('settings.backup.hint')} onPress={go('/settings/backup')} testID="settings-backup" />
+        <ListItem
+          icon="info"
+          title={t('settings.privacyPolicy')}
+          subtitle={s('privacyPolicyHint')}
+          onPress={go('/settings/privacy')}
+          testID="settings-privacy-policy"
+        />
       </ListSection>
 
       <ListSection title={t('settings.sections.data')}>

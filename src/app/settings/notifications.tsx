@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { useLanguage, useTranslation } from '../../i18n';
 import {
@@ -21,6 +21,15 @@ import { openExternal } from '../../security/externalScreen';
 
 type Permission = 'granted' | 'denied' | 'blocked' | 'undetermined' | 'unknown';
 
+/** Reads the notification permission and (Android) exact-alarm access. Never rejects. */
+async function readStatus(): Promise<{ permission: Permission; exact: boolean }> {
+  const [permission, exact] = await Promise.all([
+    getNotificationPermission().catch((): Permission => 'unknown'),
+    Platform.OS === 'android' ? canScheduleExactAlarms().catch(() => true) : Promise.resolve(true),
+  ]);
+  return { permission, exact };
+}
+
 /** Reminders: prayer adhan and heads-up, check-ins, habit reminders, quiet hours, Sunnah and Ramadan nudges. */
 export default function NotificationSettingsScreen() {
   const { t } = useTranslation();
@@ -33,29 +42,26 @@ export default function NotificationSettingsScreen() {
   const [permission, setPermission] = useState<Permission>('unknown');
   const [exact, setExact] = useState(true);
 
-  const check = useCallback(async () => {
-    try {
-      setPermission(await getNotificationPermission());
-    } catch {
-      setPermission('unknown');
-    }
-    if (Platform.OS === 'android') {
-      try {
-        setExact(await canScheduleExactAlarms());
-      } catch {
-        setExact(true);
-      }
-    }
-  }, []);
-
-  // Re-check when coming back from system settings.
+  // Re-check when coming back from system settings. Results land in a promise
+  // callback (never synchronously in the effect) and are dropped after unmount.
   useEffect(() => {
-    void check();
+    let alive = true;
+    const check = () => {
+      void readStatus().then((st) => {
+        if (!alive) return;
+        setPermission(st.permission);
+        setExact(st.exact);
+      });
+    };
+    check();
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void check();
+      if (st === 'active') check();
     });
-    return () => sub.remove();
-  }, [check]);
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, []);
 
   const ask = async () => {
     try {

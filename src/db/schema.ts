@@ -1,6 +1,16 @@
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { MonthSummary } from '../engine/summary';
-import type { CategoryKey, HabitKind, LogType, Schedule } from '../engine/types';
+import type {
+  CategoryKey,
+  FrozenUnits,
+  HabitKind,
+  HabitPause,
+  HabitSeason,
+  LogType,
+  PastRules,
+  SalahPrayer,
+  Schedule,
+} from '../engine/types';
 import type { HabitReminder, MonthMode } from './types';
 
 /**
@@ -44,6 +54,9 @@ export const habits = sqliteTable(
     sort: integer('sort').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    season: text('season').$type<HabitSeason>(),
+    pastRules: text('past_rules', { mode: 'json' }).$type<PastRules[]>().notNull(),
+    pauses: text('pauses', { mode: 'json' }).$type<HabitPause[]>().notNull(),
   },
   (t) => [index('habits_sort').on(t.sort)],
 );
@@ -60,6 +73,8 @@ export const logs = sqliteTable(
     createdAt: text('created_at').notNull(),
     undoneAt: text('undone_at'),
     repentedAt: text('repented_at'),
+    /** Which prayer a salah log was for (schema v3); NULL on older logs and other habits. */
+    prayer: text('prayer').$type<SalahPrayer>(),
   },
   (t) => [index('logs_habit_date').on(t.habitId, t.localDate), index('logs_date').on(t.localDate)],
 );
@@ -71,6 +86,8 @@ export const jars = sqliteTable('jars', {
   openedAt: text('opened_at').notNull(),
   sealedAt: text('sealed_at'),
   summary: text('summary', { mode: 'json' }).$type<MonthSummary>(),
+  units: text('units', { mode: 'json' }).$type<FrozenUnits>(),
+  sealSeenAt: text('seal_seen_at'),
 });
 
 /** Cached marble positions per jar. Marbles themselves are always rebuilt from logs. */

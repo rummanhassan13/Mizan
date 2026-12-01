@@ -1,21 +1,20 @@
 import { isFriday } from '../common';
-import type { LocalDate, Log } from '../../engine/types';
+import type { LocalDate } from '../../engine/types';
 import type { PrayerName } from '../../prayer/times';
 import type { PrayerState, TodayPrayers } from '../../prayer/today';
 
 /**
  * Pure logic for the prayer times tab: what each row shows and what a tap
- * does. Salah is one habit counted in order (Fajr first), so a tap on the
- * next unlogged prayer logs one unit, and a tap on a later one can mark the
- * prayers before it too, but only after the user confirms.
+ * does. Each salah log says which prayer it was for, so a tap on a prayer
+ * whose time has begun logs that prayer, and a long-press on a logged prayer
+ * undoes that prayer (not just the newest log). Logs from before per-prayer
+ * logging count in order from Fajr (see `prayerLogsOn`).
  */
 
 export type RowAction =
-  /** Log one unit: this is the next prayer to log. */
+  /** Log this prayer: its time has begun and it isn't logged yet. */
   | 'log'
-  /** A later prayer: logging it means also logging the earlier unlogged ones (ask first). */
-  | 'logThrough'
-  /** The last logged prayer: long-press or the undo action removes it. */
+  /** This prayer is logged: long-press (or the undo action) takes it back. */
   | 'undo'
   | 'none';
 
@@ -28,8 +27,6 @@ export interface PrayerRow {
   /** Minutes the user shifted this prayer to match the masjid (0 when none). */
   adjustment: number;
   action: RowAction;
-  /** Units to log for this row's tap (1 for `log`, more for `logThrough`). */
-  unitsToLog: number;
   /** Dhuhr on a Friday is shown as Jumu'ah. */
   jumuah: boolean;
 }
@@ -37,29 +34,21 @@ export interface PrayerRow {
 export interface RowOptions {
   /** A salah habit exists (otherwise rows only show times). */
   hasSalah: boolean;
-  /** The newest salah log today is a "done" log, so undo removes a prayer. */
-  canUndoLast: boolean;
   adjustments?: Partial<Record<PrayerName, number>> | null;
   date: LocalDate;
 }
 
 /**
  * Rows for today's five prayers. A prayer whose time has not begun cannot
- * be marked yet; everything else follows the in-order counting of units.
+ * be marked yet; any other prayer can be marked, and any marked one undone.
  */
 export function prayerRows(today: TodayPrayers, opts: RowOptions): PrayerRow[] {
-  const logged = today.loggedCount;
   const friday = isFriday(opts.date);
-  return today.prayers.map((p, i) => {
+  return today.prayers.map((p) => {
     let action: RowAction = 'none';
-    let unitsToLog = 0;
     if (opts.hasSalah) {
-      if (p.logged) {
-        if (i === logged - 1 && opts.canUndoLast) action = 'undo';
-      } else if (p.state !== 'upcoming') {
-        unitsToLog = i - logged + 1;
-        action = unitsToLog === 1 ? 'log' : 'logThrough';
-      }
+      if (p.logged) action = 'undo';
+      else if (p.state !== 'upcoming') action = 'log';
     }
     return {
       name: p.name,
@@ -69,30 +58,9 @@ export function prayerRows(today: TodayPrayers, opts: RowOptions): PrayerRow[] {
       isNext: p.isNext,
       adjustment: Math.round(opts.adjustments?.[p.name] ?? 0),
       action,
-      unitsToLog,
       jumuah: friday && p.name === 'dhuhr',
     };
   });
-}
-
-/** The prayers a `logThrough` tap would mark, earliest first. */
-export function prayersToMark(rows: readonly PrayerRow[], target: PrayerName): PrayerName[] {
-  const end = rows.findIndex((r) => r.name === target);
-  if (end < 0) return [];
-  return rows.slice(0, end + 1).filter((r) => !r.logged).map((r) => r.name);
-}
-
-/**
- * Whether undo would take back a prayer: the newest non-undone salah log
- * today must be a "done" log (not, say, an "I intended" one).
- */
-export function canUndoLastPrayer(logs: readonly Log[], habitId: string, date: LocalDate): boolean {
-  let latest: Log | null = null;
-  for (const l of logs) {
-    if (l.habitId !== habitId || l.localDate !== date || l.undoneAt) continue;
-    if (!latest || l.createdAt >= latest.createdAt) latest = l;
-  }
-  return latest?.type === 'done';
 }
 
 /** "+5" / "−3" for the adjustment badge. */

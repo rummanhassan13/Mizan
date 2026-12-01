@@ -50,7 +50,9 @@ const s = getMizanStore().getState();   // outside React
 - `restoreHabit(id): HabitWriteResult`
 - `deleteHabit(id): void`. Removes the habit and its logs permanently.
 - `reorderHabits(ids: string[]): void`
-- `logDone(habitId, count = 1): LogOutcome`. Good habits only. Count habits keep counting past the target; marbles follow the engine rules.
+- `logDone(habitId, count = 1, opts?: { prayer?: PrayerName | null }): LogOutcome`. Good habits only. Count habits keep counting past the target; marbles follow the engine rules. `prayer` tags a salah log with the prayer it was for (an unknown prayer throws).
+- `logPrayer(habitId, prayer): LogOutcome | null`. Logs one unit tagged with that prayer. Returns null, logging nothing, when that prayer is already logged today (by a tagged log, or by an older untagged log counted in order). The prayer tab and the salah chip use it.
+- `undoPrayer(habitId, prayer): LogRecord | null`. Undoes the log behind that one prayer today (`Repository.undoLog`), not just the newest. Null when the prayer isn't logged. An older untagged log with `count > 1` covers several prayers, so undoing one of them undoes all of that log's units.
 - `logIntended(habitId): LogOutcome`. Good habits only; idempotent per day.
 - `logResisted(habitId): LogOutcome`, `logSlipped(habitId): LogOutcome`. Bad habits only; can be logged several times a day.
 - **`LogOutcome`** = `{ log: LogRecord; chip: HabitChip; targetMetNow: boolean; goldEarned: boolean }`. Use `goldEarned` for the streak line and the gold animation.
@@ -166,9 +168,10 @@ Also exported from `createStore.ts`:
 ## 7. Data layer types (`src/db/types.ts`, re-exported by `src/db` and `src/store`)
 - **`HabitRecord`** extends the engine `Habit` with: `name`, `niyyah`, `targetCount`, `marblePerUnit`, `unit: string | null`, `reminders: HabitReminder[]`, `isPreset`, `presetKey: string | null`, `archivedOn: LocalDate | null`, `sort`, `createdAt`, `updatedAt`.
 - **`HabitReminder`** = `{ kind: 'clock'; time: 'HH:MM' } | { kind: 'prayer'; prayer: PrayerName; offsetMin: number }`. A negative `offsetMin` means before the prayer.
-- **`LogRecord`** extends the engine `Log` with: `hijriDate: string`, `undoneAt: string | null`, `repentedAt: string | null`.
+- **`LogRecord`** extends the engine `Log` with: `hijriDate: string`, `undoneAt: string | null`, `repentedAt: string | null`. The engine's optional `prayer?: 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'` (schema v3) says which prayer a salah log was for; both repositories leave it out when it is NULL.
 - **`ExcusedPeriodRecord`** extends the engine `ExcusedPeriod` with: `reason: string | null` (private) and `createdAt`.
-- **`JarRecord`** = `{ periodKey; periodType: 'gregorian' | 'hijri'; label; openedAt; sealedAt: string | null; summary: MonthSummary | null }`. `label` is English (for example "Rajab 1448"); localise it from `periodKey` and `periodType` if needed.
+- **`JarRecord`** = `{ periodKey; periodType: 'gregorian' | 'hijri'; label; openedAt; sealedAt: string | null; summary: MonthSummary | null; units?: FrozenUnits; sealSeenAt?: string }`. `label` is English (for example "Rajab 1448"); localise it from `periodKey` and `periodType` if needed. `units` is the frozen daily capacity (frozen at each day's first log and at rollover), so later edits never resize marbles already in the jar. `sealSeenAt` records that the seal ceremony was shown, so it survives a restart.
+- **`HabitRecord`** also carries (inherited from the engine `Habit`, managed by the store, left out when empty): `season?: 'ramadan'` (due only in Ramadan), `pastRules?: PastRules[]` (schedule, target and marble-per-unit before each edit, so past days keep their rules) and `pauses?: HabitPause[]` (earlier archived stretches).
 - **`MarblePosition`** = `{ marbleId; x; y; angle }`
 - **`ScheduledNotificationRecord`** = `{ osId; kind: string; ref: string | null; fireAt: ISO }`
 - **`CategoryRecord`** = `{ key; name; colourFamily; sort }`
@@ -190,7 +193,7 @@ Also exported from `createStore.ts`:
   - `moonMarbles` (v1.1 flag, default false)
   - `onboarded`
 - **`SettingsPatch`**: a deep-partial settings update. **`HabitPatch`** and **`ExcusedPatch`**: partial updates for habits and excused periods.
-- **`BackupData`** = `{ format: 'mizan-backup'; version: 1; schemaVersion; exportedAt; settings; habits; logs; excusedPeriods; jars; marblePositions: (MarblePosition & { jarKey })[] }`. Constants: `BACKUP_VERSION`, `BACKUP_FORMAT`.
+- **`BackupData`** = `{ format: 'mizan-backup'; version: 3; schemaVersion; exportedAt; settings; habits; logs; excusedPeriods; jars; marblePositions: (MarblePosition & { jarKey })[] }`. Constants: `BACKUP_VERSION` (3), `BACKUP_FORMAT`. `parseBackup` reads versions 1 to 3: v2 added habit history, jar `units` and `sealSeenAt` (a v1 file's sealed jars count as seen); v3 added `prayer` on logs (older files have none, and their salah logs count in order).
 
 ## 8. `src/db` (pure exports)
 - `DEFAULT_SETTINGS` (deep-frozen)
@@ -203,13 +206,13 @@ Also exported from `createStore.ts`:
 - `CATEGORY_ROWS`, `COLOUR_FAMILY`
 - `Repository` (interface)
 - `createMemoryRepository(seed?: BackupData): Repository`
-- `MIGRATIONS`, `SCHEMA_VERSION`, `migrate(client, migrations?)`
+- `MIGRATIONS`, `SCHEMA_VERSION` (3), `migrate(client, migrations?)`. v1: the tables; v2: habit `season`, `past_rules`, `pauses`, jar `units`, `seal_seen_at`; v3: nullable `logs.prayer` (CHECK on the five prayer names).
 
 **`Repository` methods:**
 - Settings: `getSettings`, `updateSettings`
 - Categories: `listCategories`
 - Habits: `listHabits({ includeArchived })`, `getHabit`, `insertHabit`, `updateHabit(id, patch, updatedAt)`, `deleteHabit`, `reorderHabits(ids, updatedAt)`
-- Logs: `listLogs({ habitId?, from?, to? })`, `getLog`, `insertLog`, `undoLatestLog(habitId, date, at)`, `setLogRepented(id, at | null)`
+- Logs: `listLogs({ habitId?, from?, to? })`, `getLog`, `insertLog`, `undoLatestLog(habitId, date, at)`, `undoLog(id, at)` (one log by id; null when missing or already undone), `setLogRepented(id, at | null)`
 - Excused periods: `listExcused`, `insertExcused`, `updateExcused`, `deleteExcused`
 - Jars: `listJars`, `getJar`, `upsertJar`, `deleteJar`
 - Marble positions: `saveMarblePositions`, `loadMarblePositions`
@@ -258,11 +261,8 @@ repo.replaceScheduledNotifications(newRows);
 
 ### Open issues
 
-- `npx expo lint` was not run, because it may try to install an ESLint config and the task forbids installs. Only `tsc` and Jest were run.
 - Drizzle's expo driver never finalizes the statements it prepares; expo-sqlite releases them when the database closes. This is normal for that driver, but worth checking for memory use on a low-end phone during Phase 0.
-- Hijri dates (logs' `hijriDate`, Hijri jars) depend on `src/calendar/hijri.ts` using Intl's islamic-umalqura calendar. Whether Hermes supports it on Android is still the open Phase 0 risk listed in the README.
-- Logs are not tagged with which prayer was performed: salah is one count habit (0–5 units). The Prayer times screen can only show how many prayers were logged, not which ones. Tracking each prayer would need a `prayer` column on logs, which is a small migration v2.
-- Changing a habit's schedule or target changes how its past jars are rebuilt, because marbles are derived from logs and current habit settings. Summaries already sealed stay as they were.
+- Salah logs made before schema v3 have no prayer. They count in order from Fajr, filling whichever prayers the tagged logs left open (`prayerLogsOn`), so the screens stay consistent; only undoing one of them can pick a different prayer than the user meant.
 
 
 ## Jar rendering (src/jar)
@@ -350,7 +350,7 @@ interface MiniJarProps {
   style?: StyleProp<ViewStyle>; accessibilityLabel?: string; testID?: string;
 }
 ```
-Static: no physics, sound or animation. Example: `<MiniJar marbles={m} positions={p} width={90} height={120} label="Rajab 1448" />`.
+Static: no physics, sound or animation. Example: `<MiniJar marbles={m} positions={p} width={90} height={120} label="Rajab 1448" />`. The cork and label are recorded once into a Skia picture (`recordSeal(label, font, scheme)` in `src/jar/render/SealLayer.tsx`), so shelf jars mount none of `<SealLayer/>`'s shared or derived values; the home jar keeps the animated `<SealLayer/>`.
 
 ---
 ### Types, from `src/jar` and `src/jar/plan`
@@ -385,7 +385,7 @@ Static: no physics, sound or animation. Example: `<MiniJar marbles={m} positions
 7. **Audio mode (global).** On its first sound, the jar calls `setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' })` once, so clinks stay quiet when the phone is on silent and never pause other audio. If another module later plays audio that must sound in silent mode, it should set its own mode before playing.
 8. **Fonts.** The label loads Fraunces 400 italic directly from `@expo-google-fonts/fraunces/400Regular_Italic` through Skia, with a system serif fallback. No expo-font loading is needed for the jar.
 9. **Jest for screens.** `src/jar/index.ts` pulls in Skia, expo-audio and expo-haptics. Screen tests should `jest.mock('<path>/jar', () => ({ JarView: () => null, MiniJar: () => null }))` or import pure helpers from `src/jar/plan`, `src/jar/placement` and the other pure submodules.
-10. **Regenerating sounds.** `node src/jar/scripts/synthesize-sounds.js`. It is repeatable; an integrator may add `"sounds": "node src/jar/scripts/synthesize-sounds.js"` to package.json scripts (I did not edit package.json). Metro already treats `.wav` as an asset.
+10. **Regenerating sounds.** `node scripts/synthesize-sounds.js`. It is repeatable; an integrator may add `"sounds": "node scripts/synthesize-sounds.js"` to package.json scripts (I did not edit package.json). Metro already treats `.wav` as an asset.
 11. **Share card (v1.1).** Use `placeMarbles(marbles.filter(m => m.kind === 'good' || m.kind === 'gold' || m.kind === 'moon'), positions)` and `MiniJar`-style drawing. Never include slipped, tawbah or excused data.
 
 ### Open issues
@@ -444,10 +444,13 @@ Everything from times.ts is re-exported: `prayerTimesFor`, `nextPrayer`, `defaul
 - `formatCountdown(ms, lang='en')`: "2h 14m", "14m" or "45s"; Urdu "2 گھنٹے 14 منٹ".
 
 **today.ts**
-- `todaysPrayers(location, date: LocalDate, settings: PrayerSettings, units: number, now: Date): TodayPrayers`
+- `todaysPrayers(location, date: LocalDate, settings: PrayerSettings, logged: PrayerLogs | number, now: Date): TodayPrayers`
   - `TodayPrayers` = `{date, prayers: PrayerSlot[], sunrise: Date, loggedCount, next: {name, time, tomorrow: boolean}}`.
   - `PrayerSlot` = `{name, time: Date, logged: boolean, state: 'past'|'current'|'upcoming', isNext: boolean}`.
-  - Fajr is current until sunrise, Isha until midnight. Prayers count as logged in order: the first `units` are logged.
+  - Fajr is current until sunrise, Isha until midnight. Pass `prayerLogsOn(...)` for per-prayer logged state; a plain unit count still means "the first `units` prayers".
+- `prayerLogsOn(logs, habitId, date): PrayerLogs` (`Record<PrayerName, logId | null>`). Active "done" logs only. A log tagged with a prayer covers it; untagged (older) logs, extra units and duplicates fill the earliest open prayers in order, so the number covered always equals the units (max 5).
+- `loggedPrayers(PrayerLogs): PrayerName[]`.
+- `prayerToLog(PrayerLogs, starts | null, now): PrayerName | null`: the first unlogged prayer whose time has begun, else the first unlogged one in order (also when there are no times). The salah chip uses it through `src/features/home/salahChip.ts`.
 - `nextPrayerCountdown(location, today, now, settings, lang='en'): {name, time, countdown, label}`.
 - `salahUnitsOn(logs, habitId, date): number` (ignores undone logs).
 - `findSalahHabit(habits)`: the active habit with `presetKey 'salah'`, or null.
@@ -460,8 +463,8 @@ Usage:
 const loc = locationFrom(settings);
 const ps = prayerSettingsFrom(settings);
 const salah = findSalahHabit(habits);
-const units = salah ? salahUnitsOn(logs, salah.id, today) : 0;
-const t = loc && todaysPrayers(loc, today, ps, units, new Date());
+const logged = salah ? prayerLogsOn(logs, salah.id, today) : 0;
+const t = loc && todaysPrayers(loc, today, ps, logged, new Date());
 ```
 
 ## src/location (barrel `src/location/index.ts`)
@@ -509,7 +512,7 @@ if (r.status === 'ok') {
 - `ScheduledEntry {osId, kind, ref, fireAt}`: identical to the database's `ScheduledNotificationRecord`.
 
 **Pure functions**
-- `planNotifications(input): PlannedNotification[]`, sorted by time.
+- `planNotifications(input): PlannedNotification[]`, sorted by time. Check-ins ("Prayed Asr?") are per prayer: one is planned only for a prayer `prayerLogsOn` shows as not logged today, whatever else is logged. Prayer-anchored habit reminders are exempt from quiet hours; clock-time ones inside quiet hours are dropped (the habit editor shows a note).
 - `plannerInputFrom(snapshot, now, {days?, maxPending?, salahHabitId?}?): PlannerInput`.
 - `diffSchedule(plan, scheduled, {now, pendingIds?}): {toSchedule, toCancel, keep}`.
 - `osIdFor(n)`, `keyFromOsId(id)`, `entryFor(n)`, `fingerprint(s)`.
@@ -569,7 +572,7 @@ Root layout (src/app/_layout.tsx, not mine to edit):
 
 app.json (not mine to edit):
 - Add `"android": { "permissions": ["android.permission.SCHEDULE_EXACT_ALARM", "android.permission.POST_NOTIFICATIONS", "android.permission.ACCESS_COARSE_LOCATION"] }`.
-- Add the plugins `expo-notifications` (optionally with an `icon` and `color: "#C9A24B"`), `expo-location` (with `locationWhenInUsePermission` text, e.g. "Mizan uses your approximate location once to calculate prayer times. It never leaves your phone."), and `expo-background-task`.
+- Add the plugins `expo-notifications` (optionally with an `icon` and `color: "#C9A24B"`), `expo-location` (with `locationWhenInUsePermission` text, e.g. "Mizan uses your approximate location to calculate prayer times on your phone. Mizan never sends it anywhere."), and `expo-background-task`.
 - `ACCESS_FINE_LOCATION` is not needed: only Low accuracy is requested.
 
 Settings screen:
@@ -589,14 +592,14 @@ Store and selectors:
 - `fromHijri` now throws `RangeError` for an impossible day (e.g. 30 in a 29-day month). Before, it silently searched; no current callers pass such dates.
 
 Regenerating the table:
-- `node src/calendar/scripts/generate-umalqura-table.js` needs a Node build with full ICU (the default build has it).
+- `node scripts/generate-umalqura-table.js` needs a Node build with full ICU (the default build has it).
 
 ### Open issues
 
 - Jest pins the timezone to UTC, and setting TZ at runtime has no effect, so the planner tests use London in winter, where local time equals UTC. The planner computes everything in device-local time, but behaviour across a DST change has not been tested.
 - The prayer time windows are sanity checks drawn from known sunrise and sunset times, not real masjid timetables. The Phase 0 requirement (within 2 minutes of a local masjid timetable for 5 cities) still needs real timetables added as test data.
 - When a user picks a city in a different timezone from the phone, prayer times are shown and notified in the phone's local time. The city's IANA timezone is stored on City and Place in case a screen wants to show city-local times later.
-- The urdu text (notification strings, method, Asr and high-latitude labels, month and country names) was written by me and should be reviewed by a native speaker. None of it is religious text.
+- The urdu text (notification strings, including `prayerTimeMarkerText` for excused days, method, Asr and high-latitude labels, month and country names) was written by me and should be reviewed by a native speaker. None of it is religious text.
 - reverseGeocodeAsync uses the operating system's geocoder, which on Android may need the network. When it fails, the code falls back to the nearest listed city within 60 km.
 - Background refresh timing is controlled by Android's WorkManager (at most every 6 hours, and it needs battery and network). If the app isn't opened, the next day's check-ins are only planned when the background task runs.
 
@@ -855,6 +858,7 @@ Import from `src/security` (the barrel). Pure pieces that are safe in Jest witho
 - `LOCK_TIMEOUT_OPTIONS_MS`, `DEFAULT_LOCK_TIMEOUT_MS`, `SUSPENDED_GRACE_MS` (10 min), `FREE_ATTEMPTS`, `shouldLockOnReturn`, `lockoutMsAfter`, `PIN_MIN_LENGTH`, `PIN_MAX_LENGTH`, `isValidPin`.
 - `getBiometricStatus()`, `authenticateWithBiometrics({ promptMessage, cancelLabel? })`.
 - Lock state machine: `lockReducer`, `INITIAL_LOCK_STATE`, `onLockConfigChange(fn)`, `notifyLockConfigChanged()`.
+- `useAppUncovered(): boolean` (`src/security/uncovered.ts`, context provided by `LockGate` around its children): false while the gate is checking, locked or showing its privacy cover; true outside a gate. `useScreenVisible()` in `src/features/home/visibility.ts` is `focused && foreground && uncovered`, so the month-end seal never plays behind the lock screen.
 
 **Leaving the app on purpose** (so coming back doesn't lock early)
 - `withAppSuspended(fn)` / `beginAppSuspension()`: for flows whose promise lasts until the user returns (expo-sharing, the document picker).
@@ -895,3 +899,9 @@ Import from `src/security` (the barrel). Pure pieces that are safe in Jest witho
 - **HabitChip**: optional `longPressLabel` / `longPressHint` props describe the long-press for screen readers when it does something other than undo (the jar uses them for its options sheet).
 - **HabitValidationError** now has a `code` (`name_required`, `no_days`, `kind_locked`, `count_min`); the editor shows translated text per code instead of the English `message`.
 - **Icons**: `jar`, `chevronUp` and `archive` were added to `src/ui/Icon`.
+- **Privacy policy**: `src/app/settings/privacy.tsx` (Settings → Privacy policy). Its copy lives in `src/features/settings/strings.ts` (`privacyPolicy*`). `app.json` sets `android.allowBackup: false`, so Android Auto Backup never copies the database to Google Drive; the only way data leaves the phone is an encrypted backup the user exports.
+- **Shelf jar cache**: `src/features/shelf/jarCache.ts` (`shelfJarMarbles`) keeps each shelf jar's marbles and rebuilds one only when its own days' logs, the habits, excused periods, frozen units, Hijri offset, moon setting or judged-up-to day change, so logging today never re-renders sealed jars. `jarFor` passes the store's cached `logIndex(logs)` to `buildJar({ index })`, so rebuilds don't re-index every log.
+- **Per-prayer salah**: the prayer tab logs and undoes the tapped prayer (`logPrayer` / `undoPrayer`); the salah chip on the jar and in the onboarding finale logs `prayerToLog`'s pick through `logChipDone` (`src/features/home/salahChip.ts`) and says which prayer it marked. Marble ids are unchanged (`good:<habit>:<date>:<n>`, numbered by unit in log order).
+- **Seal ceremony**: `sealReducer` has a `withdrawn` event. JarStage dispatches it with the current `justSealed` list, so a ceremony for a jar that a Hijri offset change reopened or discarded is cancelled.
+- **Calendar**: `periodFor(key, …)` throws `RangeError` for a malformed key (it used to loop forever on NaN dates).
+- **Build scripts** live in `scripts/`: `generate-umalqura-table.js`, `synthesize-sounds.js` and `content/*.mjs`. The ESLint override for Node globals covers that folder.

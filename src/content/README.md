@@ -83,6 +83,19 @@ Every item is built with `reviewStatus: "pending"` and `reviewedBy: null`.
 
 Do not set `allowUnreviewed: true` in a production build.
 
+### Known source issues for the reviewer
+
+These were found while building the pack. They are left as the source has them,
+because pack text is never edited by hand. The reviewer decides each one.
+
+- **`bukhari-6491` (English):** the source text has a scraping artefact: "The
+  Prophet (ﷺ) narrating about his Lord I'm and said". Reject the item, swap the
+  English edition in `build-pack.mjs` and rebuild, or confirm a corrected source
+  before approving it.
+- **`bukhari-6491` and `muslim-131-01`:** both no longer carry `after_slip`
+  (`curation.mjs`), because they cite reward counts, which the after-slip pool
+  avoids (`pack.test.ts`). They still appear on the daily card.
+
 ## Rebuilding
 
 ```bash

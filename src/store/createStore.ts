@@ -2,10 +2,13 @@ import { createStore } from 'zustand/vanilla';
 import { toHijri } from '../calendar/hijri';
 import { PRESETS } from '../data/presets';
 import { addDays, maxDate, toLocalDate } from '../engine/dates';
+import { freezeUnits } from '../engine/jar';
 import { GOLD_EVERY } from '../engine/streaks';
-import type { LocalDate, LogType } from '../engine/types';
+import type { LocalDate, LogType, SalahPrayer } from '../engine/types';
 import { parseBackup } from '../db/backup';
 import { DEFAULT_SETTINGS, withCountryDefaults } from '../db/settings';
+import { PRAYERS } from '../prayer/times';
+import { prayerLogsOn } from '../prayer/today';
 import type { ExcusedPatch, ExcusedPeriodRecord, HabitRecord, JarRecord, LogRecord } from '../db/types';
 import {
   activeHabitCount,
@@ -17,7 +20,7 @@ import {
   presetInput,
 } from './habitFactory';
 import { newJar, planJars, sealJar } from './jarLifecycle';
-import { chipFor } from './selectors';
+import { chipFor, currentPeriod, lookupFor } from './selectors';
 import type { LogOutcome, MizanData, MizanState, MizanStore, NewHabitInput, StoreDeps } from './types';
 
 /**
@@ -63,12 +66,55 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
     });
 
     /**
+     * Sealed jars whose ceremony hasn't been shown yet, oldest first. Read
+     * from the jar rows, so a jar sealed by the background task (another JS
+     * context) still gets its cork and slide on the next open.
+     */
+    const pendingCeremonies = (jars: readonly JarRecord[]): JarRecord[] =>
+      jars.filter((j) => j.sealedAt && !j.sealSeenAt);
+
+    /**
+     * Freezes the current jar's capacity for every day up to `through`, so
+     * edits made later (habits added, archived or edited, excused periods
+     * ended or deleted) never resize marbles already in the jar.
+     */
+    const freezeCurrentJar = (through: LocalDate) => {
+      const s = get();
+      if (!s.settings.onboarded) return;
+      const period = currentPeriod(s.settings, s.today);
+      const jar = s.jars.find((j) => j.periodKey === period.key && j.periodType === period.mode);
+      if (!jar || jar.sealedAt) return;
+      if (period.days.every((d) => d > through || jar.units?.[d])) return;
+      const units = freezeUnits(
+        {
+          habits: s.habits,
+          logs: s.logs,
+          excused: s.excused,
+          period,
+          hijri: lookupFor(s.settings.hijriOffset),
+          frozenUnits: jar.units,
+        },
+        through,
+      );
+      const next: JarRecord = { ...jar, units };
+      repo.upsertJar(next);
+      set({ jars: get().jars.map((j) => (j.periodKey === jar.periodKey ? next : j)) });
+    };
+
+    /**
      * Seals finished months, drops jars that no longer match the calendar and
-     * opens the current one. Nothing happens before onboarding. A finished
-     * jar with no marbles is dropped rather than shelved: an empty month is
-     * never put on display.
+     * opens the current one, then freezes the capacity of the days already
+     * lived. Nothing happens before onboarding. A finished jar with no
+     * marbles is dropped rather than shelved: an empty month is never put on
+     * display.
      */
     const syncJars = (): JarRecord[] => {
+      const sealed = planAndSeal();
+      freezeCurrentJar(addDays(get().today, -1));
+      return sealed;
+    };
+
+    const planAndSeal = (): JarRecord[] => {
       const s = get();
       if (!s.settings.onboarded) return [];
       const plan = planJars(s.jars, s.today, s.settings.monthMode, s.settings.hijriOffset);
@@ -89,13 +135,15 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
       if (plan.create) repo.upsertJar(newJar(plan.currentKey, plan.mode, at));
       if (plan.reopen) {
         const j = repo.getJar(plan.currentKey);
-        if (j) repo.upsertJar({ ...j, sealedAt: null, summary: null });
+        if (j) {
+          // Sealing froze the whole month; days not yet lived must stay open to change.
+          const units = Object.fromEntries(Object.entries(j.units ?? {}).filter(([d]) => d < s.today));
+          repo.upsertJar({ ...j, sealedAt: null, summary: null, sealSeenAt: undefined, units });
+        }
       }
-      const sealedKeys = new Set(sealed.map((j) => j.periodKey));
-      set({
-        jars: repo.listJars(),
-        justSealed: [...s.justSealed.filter((j) => !sealedKeys.has(j.periodKey)), ...sealed],
-      });
+      // A reopened or discarded jar drops out of the ceremony queue with its row.
+      const jars = repo.listJars();
+      set({ jars, justSealed: pendingCeremonies(jars) });
       return sealed;
     };
 
@@ -122,7 +170,7 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
       set({ logs: get().logs.map((l) => (l.id === log.id ? log : l)) });
 
     /** Shared path for the four log actions. */
-    const addLog = (habitId: string, type: LogType, count: number): LogOutcome => {
+    const addLog = (habitId: string, type: LogType, count: number, prayer?: SalahPrayer | null): LogOutcome => {
       refreshToday();
       const s = get();
       const habit = habitOrThrow(habitId);
@@ -132,6 +180,8 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
         throw new Error(`Cannot log "${type}" on a ${habit.kind} habit.`);
       }
       const before = chipFor(s, habit, s.today);
+      // The first marble of the day fixes today's marble size.
+      freezeCurrentJar(s.today);
       const log: LogRecord = {
         id: newId(),
         habitId,
@@ -143,8 +193,9 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
         undoneAt: null,
         repentedAt: null,
       };
+      if (prayer) log.prayer = prayer;
       repo.insertLog(log);
-      set({ logs: [...s.logs, log] });
+      set({ logs: [...get().logs, log] });
       const chip = chipFor(get(), habit, s.today);
       const targetMetNow = !before.met && chip.met;
       return {
@@ -196,7 +247,8 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
       justSealed: [],
 
       init() {
-        set({ ...loadAll(), today: clockToday(), justSealed: [] });
+        const data = loadAll();
+        set({ ...data, today: clockToday(), justSealed: pendingCeremonies(data.jars) });
         syncJars();
         set({ ready: true });
       },
@@ -239,11 +291,13 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
       },
 
       updateHabit(id, patch) {
+        refreshToday();
         const s = get();
         const current = habitOrThrow(id);
         const applied = applyHabitPatch(current, patch, {
           hasLogs: s.logs.some((l) => l.habitId === id),
           habits: s.habits,
+          today: s.today,
         });
         const saved = repo.updateHabit(id, applied, nowIso());
         set({ habits: repo.listHabits() });
@@ -272,7 +326,11 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
           (h) => h.id !== id && h.archivedOn == null && h.categoryKey === habit.categoryKey && h.shade === habit.shade,
         );
         const shade = clash ? freeShade(s.habits, habit.categoryKey, id) : habit.shade;
-        const saved = repo.updateHabit(id, { archivedOn: null, shade }, nowIso());
+        // Keep the archived stretch: those days stay unscheduled, so they
+        // don't turn into missed days, break streaks or resize marbles.
+        const from = habit.archivedOn;
+        const pauses = from < s.today ? [...(habit.pauses ?? []), { from, to: s.today }] : habit.pauses;
+        const saved = repo.updateHabit(id, { archivedOn: null, shade, pauses }, nowIso());
         set({ habits: repo.listHabits() });
         return writeResult(saved);
       },
@@ -287,10 +345,30 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
         set({ habits: repo.listHabits() });
       },
 
-      logDone(habitId, count = 1) {
+      logDone(habitId, count = 1, opts) {
         const n = Math.round(count);
         if (!Number.isFinite(n) || n < 1) throw new HabitValidationError('Count must be at least 1.', 'count_min');
-        return addLog(habitId, 'done', n);
+        const prayer = opts?.prayer ?? null;
+        if (prayer && !PRAYERS.includes(prayer)) throw new Error(`Unknown prayer "${String(prayer)}".`);
+        return addLog(habitId, 'done', n, prayer);
+      },
+
+      logPrayer(habitId, prayer) {
+        refreshToday();
+        const s = get();
+        if (!PRAYERS.includes(prayer)) throw new Error(`Unknown prayer "${String(prayer)}".`);
+        if (prayerLogsOn(s.logs, habitId, s.today)[prayer] !== null) return null;
+        return addLog(habitId, 'done', 1, prayer);
+      },
+
+      undoPrayer(habitId, prayer) {
+        refreshToday();
+        const s = get();
+        const logId = PRAYERS.includes(prayer) ? prayerLogsOn(s.logs, habitId, s.today)[prayer] : null;
+        if (!logId) return null;
+        const undone = repo.undoLog(logId, nowIso());
+        if (undone) replaceLog(undone);
+        return undone;
       },
 
       logIntended(habitId) {
@@ -368,7 +446,14 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
       },
 
       acknowledgeSealed() {
-        set({ justSealed: [] });
+        const shown = get().justSealed;
+        if (!shown.length) return;
+        const at = nowIso();
+        for (const j of shown) {
+          const row = repo.getJar(j.periodKey);
+          if (row?.sealedAt && !row.sealSeenAt) repo.upsertJar({ ...row, sealSeenAt: at });
+        }
+        set({ jars: repo.listJars(), justSealed: [] });
       },
 
       saveMarblePositions(jarKey, positions) {
@@ -382,7 +467,8 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
       importBackup(raw) {
         const data = parseBackup(raw);
         repo.importAll(data);
-        set({ ...loadAll(), today: clockToday(), justSealed: [] });
+        const loaded = loadAll();
+        set({ ...loaded, today: clockToday(), justSealed: pendingCeremonies(loaded.jars) });
         syncJars();
         return data;
       },

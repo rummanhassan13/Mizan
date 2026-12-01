@@ -35,8 +35,8 @@ export function PressableScale({
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: opacity.value,
+    transform: [{ scale: scale.get() }],
+    opacity: opacity.get(),
   }));
 
   return (
@@ -45,13 +45,13 @@ export function PressableScale({
         {...rest}
         disabled={disabled}
         onPressIn={(e) => {
-          if (reduced) opacity.value = withTiming(0.7, { duration: motion.durationFast });
-          else scale.value = withSpring(pressedScale, motion.spring);
+          if (reduced) opacity.set(withTiming(0.7, { duration: motion.durationFast }));
+          else scale.set(withSpring(pressedScale, motion.spring));
           onPressIn?.(e);
         }}
         onPressOut={(e) => {
-          if (reduced) opacity.value = withTiming(1, { duration: motion.durationFast });
-          else scale.value = withSpring(1, motion.spring);
+          if (reduced) opacity.set(withTiming(1, { duration: motion.durationFast }));
+          else scale.set(withSpring(1, motion.spring));
           onPressOut?.(e);
         }}
         style={contentStyle}

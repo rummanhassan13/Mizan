@@ -4,7 +4,7 @@ import { Alert, View } from 'react-native';
 import { formatGregorian } from '../../../calendar/hijri';
 import type { HabitRecord } from '../../../db/types';
 import { useLanguage, useTranslation, weekdayName } from '../../../i18n';
-import { HabitValidationError, useMizanActions, useSoftCap } from '../../../store';
+import { HabitValidationError, useMizanActions, useSettings, useSoftCap } from '../../../store';
 import { useTheme } from '../../../theme';
 import {
   Badge,
@@ -97,6 +97,7 @@ export function HabitEditor({ initial, habit, hasLogs = false }: HabitEditorProp
   const [saveError, setSaveError] = useState<string | null>(null);
   const editing = !!habit;
   const archived = !!habit?.archivedOn;
+  const quietHours = useSettings().notifications.quietHours;
 
   const errors: FormErrors = useMemo(() => validateHabitForm(form), [form]);
   const visible: FormErrors = showErrors ? errors : { duplicateReminderIndexes: errors.duplicateReminderIndexes, reminders: errors.reminders };
@@ -262,7 +263,11 @@ export function HabitEditor({ initial, habit, hasLogs = false }: HabitEditorProp
         />
       </Section>
 
-      <Section title={t('habitEditor.schedule')} hint={build ? undefined : s('badScheduleNote')}>
+      {/* Schedule, target and marble-per-unit edits apply from today; past days keep their rules. */}
+      <Section
+        title={t('habitEditor.schedule')}
+        hint={build ? (editing && hasLogs ? s('rulesFromToday') : undefined) : s('badScheduleNote')}
+      >
         {build ? (
           <View style={{ gap: theme.spacing.sm }}>
             <SegmentedControl<ScheduleType>
@@ -353,6 +358,7 @@ export function HabitEditor({ initial, habit, hasLogs = false }: HabitEditorProp
           onChange={(reminders) => update({ reminders })}
           duplicates={visible.duplicateReminderIndexes}
           isBadHabit={form.kind === 'bad'}
+          quietHours={quietHours}
           testID="habit-reminders"
         />
       </Section>

@@ -42,11 +42,12 @@ export function dayState(index: LogIndex, habitId: string, date: LocalDate): Day
 }
 
 /**
- * A good habit's day is met when its target is reached.
- * A bad habit's day is met when the urge was resisted at least once and never given in to.
+ * A good habit's day is met when that day's target is reached (a later edit
+ * of the target doesn't change past days). A bad habit's day is met when the
+ * urge was resisted at least once and never given in to.
  */
 export function isMet(habit: Habit, state: DayState | undefined): boolean {
   if (!state) return false;
-  if (habit.kind === 'good') return state.units >= target(habit);
+  if (habit.kind === 'good') return state.units >= target(habit, state.logs[0]?.localDate);
   return state.resisted > 0 && state.slipped === 0;
 }

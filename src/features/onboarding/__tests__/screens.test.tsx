@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
+import { I18nManager } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initI18n } from '../../../i18n';
 import { bindMizanStore } from '../../../store/hooks';
-import { makeTestStore, type TestStore } from '../../../store/__tests__/helpers';
+import { makeTestStore, onboarded, type TestStore } from '../../../store/__tests__/helpers';
 import { ThemeProvider } from '../../../theme/ThemeProvider';
+import { JarFinale } from '../components/JarFinale';
 import { OnboardingDraftProvider } from '../DraftContext';
 import WelcomeStep from '../../../app/onboarding/index';
 import LocationStep from '../../../app/onboarding/location';
@@ -33,7 +35,10 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View },
-    useSharedValue: (v: number) => ({ value: v }),
+    useSharedValue: (v: number) => {
+      const sv = { value: v, get: () => sv.value, set: (n: number) => void (sv.value = n) };
+      return sv;
+    },
     useAnimatedStyle: (fn: () => object) => fn(),
     withSpring: (v: number) => v,
     withTiming: (v: number) => v,
@@ -89,6 +94,24 @@ test('choosing Urdu saves the language and explains the layout restart', async (
   initI18n('en');
 });
 
+test('still laid out right to left after a wipe from Urdu: the restart is offered straight away', async () => {
+  // "Delete everything" / "Forgot PIN" reset settings to English, but the
+  // running app keeps its right-to-left layout until it restarts.
+  const rtl = jest.replaceProperty(I18nManager, 'isRTL', true);
+  try {
+    await wrap(<WelcomeStep />);
+    expect(t.store.getState().settings.language).toBe('en');
+    expect(screen.getByTestId('onboarding-restart')).toBeTruthy();
+  } finally {
+    rtl.restore();
+  }
+});
+
+test('in a matching layout no restart is offered', async () => {
+  await wrap(<WelcomeStep />);
+  expect(screen.queryByTestId('onboarding-restart')).toBeNull();
+});
+
 test('a city sets the country method and shows its full name', async () => {
   await wrap(<LocationStep />);
   expect(screen.getByText('Muslim World League')).toBeTruthy();
@@ -138,4 +161,42 @@ test('last step asks for notifications, completes onboarding, and the user drops
   expect(screen.getByText('Your first marble is in the jar.')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('onboarding-go-to-jar'));
   expect(router.replace).toHaveBeenCalledWith('/(tabs)');
+});
+
+describe('jar finale', () => {
+  test('with only bad habits, "Resisted" drops the first marble', async () => {
+    t = onboarded(['backbiting']);
+    bindMizanStore(t.store);
+    const done = jest.fn();
+    await wrap(<JarFinale onDone={done} />);
+    expect(screen.getByText('Tap a habit to drop your first marble.')).toBeTruthy();
+    const [chip] = screen.getAllByTestId(/^finale-chip-.*-resisted$/);
+    await fireEvent.press(chip);
+    const logs = t.store.getState().logs;
+    expect(logs).toHaveLength(1);
+    expect(logs[0].type).toBe('resisted');
+    expect(screen.getByText('Your first marble is in the jar.')).toBeTruthy();
+  });
+
+  test('a good habit not scheduled today can still drop the first marble', async () => {
+    t = onboarded(['water']);
+    bindMizanStore(t.store);
+    const id = t.store.getState().habits[0].id;
+    // Only on a weekday that isn't today (2026-12-01 is a Tuesday).
+    t.store.getState().updateHabit(id, { schedule: { type: 'weekdays', days: [5] } });
+    await wrap(<JarFinale onDone={jest.fn()} />);
+    expect(screen.getByText('Tap a habit to drop your first marble.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('finale-chip-water'));
+    expect(t.store.getState().logs).toHaveLength(1);
+  });
+
+  test('with nothing to tap, it says so and "Go to my jar" leads', async () => {
+    t = onboarded(['water']);
+    bindMizanStore(t.store);
+    t.store.getState().startExcused({ scope: 'all' });
+    await wrap(<JarFinale onDone={jest.fn()} />);
+    expect(screen.queryByText('Tap a habit to drop your first marble.')).toBeNull();
+    expect(screen.getByText('Your jar is waiting for its first marble.')).toBeTruthy();
+    expect(screen.queryByTestId('finale-chip-water')).toBeNull();
+  });
 });

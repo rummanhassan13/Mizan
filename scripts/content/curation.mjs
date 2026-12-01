@@ -98,8 +98,8 @@ export const QURAN = [
  */
 export const HADITH = [
   { collection: 'bukhari', number: '6306', expect: ['forgiveness'], tags: ['tawbah', 'dua', 'tawbah_dua', 'huquq_allah'], type: 'dua' },
-  { collection: 'bukhari', number: '6491', expect: ['intend', 'good deed'], tags: ['niyyah', 'hope', 'mercy', 'after_slip', 'huquq_allah'] },
-  { collection: 'muslim', number: '131.01', expect: ['good'], tags: ['niyyah', 'hope', 'mercy', 'after_slip'] },
+  { collection: 'bukhari', number: '6491', expect: ['intend', 'good deed'], tags: ['niyyah', 'hope', 'mercy', 'huquq_allah'] },
+  { collection: 'muslim', number: '131.01', expect: ['good'], tags: ['niyyah', 'hope', 'mercy'] },
   { collection: 'bukhari', number: '6464', expect: ['regular'], tags: ['consistency', 'huquq_allah'] },
   { collection: 'bukhari', number: '1', expect: ['intention'], tags: ['niyyah'] },
   { collection: 'muslim', number: '2564.03', expect: ['heart'], tags: ['niyyah'] },

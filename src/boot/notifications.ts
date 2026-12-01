@@ -17,7 +17,9 @@ import { getMizanStore, type MizanState, type MizanStore } from '../store';
  * Reads the snapshot from the store. In a headless background run
  * `getMizanStore()` opens the database first; `refreshToday()` makes sure a
  * stale in-memory date (app left open overnight) is moved on and finished
- * months are sealed before planning.
+ * months are sealed before planning. Sealing here is safe: the ceremony
+ * still owed is stored on the jar row (`sealSeenAt`), so the next open in
+ * any JS context plays the cork and slide and offers the review.
  */
 export const storeNotificationSource: NotificationRefreshSource = {
   async load() {

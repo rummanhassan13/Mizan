@@ -31,6 +31,7 @@ const en = {
   sealedA11y: 'The jar for {{label}} is being sealed and placed on the shelf.',
   chipMoreLabel: 'More options',
   chipMoreHint: 'Long-press for your niyyah, “I intended” and editing the habit.',
+  salahLogged: '{{prayer}} marked as prayed.',
 } as const;
 
 export type HomeStringKey = keyof typeof en;
@@ -57,6 +58,7 @@ const ur: Record<HomeStringKey, string> = {
   sealedA11y: '{{label}} کا مرتبان بند ہو کر شیلف پر رکھا جا رہا ہے۔',
   chipMoreLabel: 'مزید اختیارات',
   chipMoreHint: 'اپنی نیت، ”نیت تھی“ اور عادت میں ترمیم کے لیے دیر تک دبائیں۔',
+  salahLogged: '{{prayer}} ادا شدہ درج ہو گئی۔',
 };
 
 export const HOME_STRINGS: Record<HomeLanguage, Record<HomeStringKey, string>> = { en, ur };

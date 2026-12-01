@@ -23,6 +23,17 @@ export function adhanText(prayer: PrayerName, friday: boolean, lang: L): Text {
     : { title: name, body: `It's time for ${name}.` };
 }
 
+/**
+ * The adhan reminder on an excused day: only that the prayer's time has
+ * begun, with no call to pray, since salah is paused.
+ */
+export function prayerTimeMarkerText(prayer: PrayerName, friday: boolean, lang: L): Text {
+  const name = prayerName(prayer, lang, { friday });
+  return lang === 'ur'
+    ? { title: name, body: `${name} کا وقت شروع ہو گیا۔` }
+    : { title: name, body: `${name} time has begun.` };
+}
+
 export function headsUpText(prayer: PrayerName, minutes: number, friday: boolean, lang: L): Text {
   const name = prayerName(prayer, lang, { friday });
   return lang === 'ur'

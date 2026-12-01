@@ -4,7 +4,7 @@ import type {
   CategoryRecord,
   ExcusedPatch,
   ExcusedPeriodRecord,
-  HabitPatch,
+  HabitUpdate,
   HabitRecord,
   JarRecord,
   LogQuery,
@@ -39,7 +39,7 @@ export interface Repository {
   getHabit(id: string): HabitRecord | null;
   insertHabit(habit: HabitRecord): void;
   /** Applies the patch, bumps `updatedAt`, and returns the updated habit. Throws if missing. */
-  updateHabit(id: string, patch: HabitPatch, updatedAt: string): HabitRecord;
+  updateHabit(id: string, patch: HabitUpdate, updatedAt: string): HabitRecord;
   /** Deletes a habit and every log of it. Prefer archiving; this is for "remove completely". */
   deleteHabit(id: string): void;
   /** Rewrites `sort` to follow the given order; ids not listed keep their relative order after. */
@@ -55,6 +55,11 @@ export interface Repository {
    * `undoneAt`. Returns the undone log, or null when there was nothing to undo.
    */
   undoLatestLog(habitId: string, localDate: LocalDate, undoneAt: string): LogRecord | null;
+  /**
+   * Undoes one log by id (a specific prayer) by setting `undoneAt`. Returns
+   * the undone log, or null when it is missing or already undone.
+   */
+  undoLog(id: string, undoneAt: string): LogRecord | null;
   /** Sets (or clears, with null) `repentedAt` on a log. Returns the updated log, or null if missing. */
   setLogRepented(id: string, repentedAt: string | null): LogRecord | null;
 

@@ -1,4 +1,4 @@
-import type { CategoryKey, LogType, Schedule } from '../engine/types';
+import type { CategoryKey, FrozenUnits, HabitPause, LogType, PastRules, Schedule } from '../engine/types';
 import { PRAYERS, type PrayerName } from '../prayer/times';
 import { settingsFromStored } from './settings';
 import {
@@ -71,6 +71,48 @@ function schedule(v: unknown, path: string): Schedule {
   }
 }
 
+function pastRules(v: unknown, path: string): PastRules[] {
+  const out = arr(v, path).map((x, i) => {
+    const p = `${path}[${i}]`;
+    const o = obj(x, p);
+    const r: PastRules = {
+      until: date(o.until, `${p}.until`),
+      schedule: schedule(o.schedule, `${p}.schedule`),
+      targetCount: Math.max(1, Math.round(num(o.targetCount ?? 1, `${p}.targetCount`))),
+      marblePerUnit: bool(o.marblePerUnit, `${p}.marblePerUnit`, false),
+    };
+    return r;
+  });
+  out.forEach((r, i) => {
+    if (i > 0 && r.until <= out[i - 1].until) fail(`${path}[${i}].until`, 'must come after the one before');
+  });
+  return out;
+}
+
+function pauses(v: unknown, path: string): HabitPause[] {
+  return arr(v, path).map((x, i) => {
+    const p = `${path}[${i}]`;
+    const o = obj(x, p);
+    const from = date(o.from, `${p}.from`);
+    const to = date(o.to, `${p}.to`);
+    return to > from ? { from, to } : fail(`${p}.to`, 'must come after from');
+  });
+}
+
+/** Frozen capacity is derived data: keep the well-formed days and drop anything else. */
+function units(v: unknown): FrozenUnits | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: FrozenUnits = {};
+  for (const [d, f] of Object.entries(v as Obj)) {
+    if (!DATE.test(d) || !f || typeof f !== 'object') continue;
+    const { unit, volume } = f as Obj;
+    if (typeof unit === 'number' && Number.isFinite(unit) && typeof volume === 'number' && Number.isFinite(volume)) {
+      out[d] = { unit, volume };
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function reminder(v: unknown, path: string): HabitReminder {
   const o = obj(v, path);
   if (o.kind === 'clock') return { kind: 'clock', time: str(o.time, `${path}.time`) };
@@ -109,13 +151,18 @@ function habit(v: unknown, i: number): HabitRecord {
     updatedAt: optStr(o.updatedAt, `${p}.updatedAt`) ?? createdAt,
   };
   if (o.excuseGroup != null) h.excuseGroup = oneOf(o.excuseGroup, ['salah_fasting'] as const, `${p}.excuseGroup`);
+  if (o.season != null) h.season = oneOf(o.season, ['ramadan'] as const, `${p}.season`);
+  const rules = pastRules(o.pastRules ?? [], `${p}.pastRules`);
+  if (rules.length) h.pastRules = rules;
+  const gaps = pauses(o.pauses ?? [], `${p}.pauses`);
+  if (gaps.length) h.pauses = gaps;
   return h;
 }
 
 function log(v: unknown, i: number): LogRecord {
   const p = `logs[${i}]`;
   const o = obj(v, p);
-  return {
+  const l: LogRecord = {
     id: str(o.id, `${p}.id`),
     habitId: str(o.habitId, `${p}.habitId`),
     localDate: date(o.localDate, `${p}.localDate`),
@@ -126,6 +173,10 @@ function log(v: unknown, i: number): LogRecord {
     undoneAt: optStr(o.undoneAt, `${p}.undoneAt`),
     repentedAt: optStr(o.repentedAt, `${p}.repentedAt`),
   };
+  // Version 3 adds the prayer a salah log was for; older backups have none
+  // (those logs count in order from Fajr), and it is left out when empty.
+  if (o.prayer != null) l.prayer = oneOf<PrayerName>(o.prayer, PRAYERS, `${p}.prayer`);
+  return l;
 }
 
 function excused(v: unknown, i: number): ExcusedPeriodRecord {
@@ -141,18 +192,26 @@ function excused(v: unknown, i: number): ExcusedPeriodRecord {
   };
 }
 
-function jar(v: unknown, i: number): JarRecord {
+function jar(v: unknown, i: number, version: number): JarRecord {
   const p = `jars[${i}]`;
   const o = obj(v, p);
-  return {
+  const sealedAt = optStr(o.sealedAt, `${p}.sealedAt`);
+  const j: JarRecord = {
     periodKey: str(o.periodKey, `${p}.periodKey`),
     periodType: oneOf(o.periodType, ['gregorian', 'hijri'] as const, `${p}.periodType`),
     label: str(o.label, `${p}.label`),
     openedAt: str(o.openedAt, `${p}.openedAt`),
-    sealedAt: optStr(o.sealedAt, `${p}.sealedAt`),
+    sealedAt,
     // The summary is derived data; keep it as-is when it is an object.
     summary: o.summary && typeof o.summary === 'object' ? (o.summary as JarRecord['summary']) : null,
   };
+  const frozen = units(o.units);
+  if (frozen) j.units = frozen;
+  const seen = optStr(o.sealSeenAt, `${p}.sealSeenAt`);
+  if (seen) j.sealSeenAt = seen;
+  // Version 1 backups predate the flag: their sealed jars had their ceremony.
+  else if (sealedAt && version < 2) j.sealSeenAt = sealedAt;
+  return j;
 }
 
 function position(v: unknown, i: number): MarblePosition & { jarKey: string } {
@@ -183,7 +242,7 @@ export function parseBackup(input: unknown): BackupData {
   logs.forEach((l, i) => {
     if (!habitIds.has(l.habitId)) fail(`logs[${i}].habitId`, 'points to a habit that is not in the backup');
   });
-  const jars = arr(o.jars ?? [], 'jars').map(jar);
+  const jars = arr(o.jars ?? [], 'jars').map((j, i) => jar(j, i, version));
   const jarKeys = new Set(jars.map((j) => j.periodKey));
   const marblePositions = arr(o.marblePositions ?? [], 'marblePositions')
     .map(position)

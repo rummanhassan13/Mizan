@@ -10,6 +10,7 @@ import {
   MAX_REMINDERS,
   normaliseClock,
   parseReminder,
+  reminderInQuietHours,
   removeReminder,
   replaceReminder,
   sortReminders,
@@ -109,5 +110,20 @@ describe('list helpers', () => {
     expect(clampReminderOffset(999)).toBe(180);
     expect(clampReminderOffset(Number.NaN)).toBe(0);
     expect(normaliseClock(' 9:05 ')).toBe('09:05');
+  });
+});
+
+describe('reminderInQuietHours', () => {
+  const quiet = { enabled: true, start: '22:30', end: '06:00' };
+  test('clock reminders inside quiet hours (wrapping past midnight) are flagged', () => {
+    expect(reminderInQuietHours({ kind: 'clock', time: '23:00' }, quiet)).toBe(true);
+    expect(reminderInQuietHours({ kind: 'clock', time: '05:59' }, quiet)).toBe(true);
+    expect(reminderInQuietHours({ kind: 'clock', time: '06:00' }, quiet)).toBe(false);
+    expect(reminderInQuietHours({ kind: 'clock', time: '21:00' }, quiet)).toBe(false);
+  });
+  test('prayer-anchored reminders are exempt, and disabled quiet hours flag nothing', () => {
+    expect(reminderInQuietHours({ kind: 'prayer', prayer: 'isha', offsetMin: 120 }, quiet)).toBe(false);
+    expect(reminderInQuietHours({ kind: 'clock', time: '23:00' }, { ...quiet, enabled: false })).toBe(false);
+    expect(reminderInQuietHours({ kind: 'clock', time: '23:00' }, null)).toBe(false);
   });
 });

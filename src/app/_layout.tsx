@@ -8,12 +8,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { setupNotifications } from '../boot/notifications';
 import { useAppLifecycle } from '../boot/useAppLifecycle';
 import { useNotificationRouting } from '../boot/useNotificationRouting';
+import { BOOT_ERROR_COPY } from '../features/boot/errorCopy';
 import { deleteAppData } from '../features/settings/wipeAll';
 import { changeLanguage, currentLanguage, initI18n } from '../i18n';
 import { registerNotificationRefreshTask } from '../notifications';
 import { LockGate } from '../security';
 import { initMizanStore, useSettings, type MizanStore } from '../store';
-import { palette, ThemeProvider, useAppFonts, useTheme } from '../theme';
+import { FONT, palette, ThemeProvider, useAppFonts, useTheme } from '../theme';
 
 // Keep the splash up until fonts are in (not awaited, per expo-splash-screen).
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -43,7 +44,7 @@ export default function RootLayout() {
   }, [fontsDone]);
 
   if (!fontsDone) return null;
-  if (!store) return <BootError error={bootError} />;
+  if (!store) return <BootError error={bootError} fontsLoaded={fonts.loaded} />;
   return <App store={store} />;
 }
 
@@ -119,6 +120,7 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
           <Stack.Screen name="settings/excused" options={card} />
           <Stack.Screen name="settings/lock" options={card} />
           <Stack.Screen name="settings/backup" options={card} />
+          <Stack.Screen name="settings/privacy" options={card} />
           <Stack.Screen name="settings/delete" options={card} />
         </Stack.Protected>
       </Stack>
@@ -129,17 +131,28 @@ function RootStack({ onboarded }: { onboarded: boolean }) {
 /**
  * Shown when the database cannot be opened (for example a backup from a newer
  * app version left a newer schema). No providers are available here, so it
- * uses plain React Native views and English copy.
+ * uses plain React Native views. The saved language lives in the database, so
+ * the message is shown in every language the app speaks.
  */
-function BootError({ error }: { error: unknown }) {
+function BootError({ error, fontsLoaded }: { error: unknown; fontsLoaded: boolean }) {
   const detail = error instanceof Error ? error.message : String(error ?? '');
   return (
     <View style={styles.error}>
       <StatusBar style="light" />
-      <RNText style={styles.errorTitle}>Mizan could not open its data</RNText>
-      <RNText style={styles.errorBody}>
-        Your data has not been changed. Please update the app to the latest version, then open it again.
-      </RNText>
+      {BOOT_ERROR_COPY.map((copy) => {
+        const rtl = copy.language === 'ur';
+        // Nastaliq only when the fonts loaded; it carries its own weight, so no fontWeight.
+        const title = rtl ? [styles.urdu, fontsLoaded ? { fontFamily: FONT.urduSemiBold, fontWeight: 'normal' as const } : null] : null;
+        const body = rtl ? [styles.urdu, fontsLoaded ? { fontFamily: FONT.urdu } : null] : null;
+        return (
+          <View key={copy.language} style={styles.errorBlock}>
+            <RNText style={[styles.errorTitle, title]} accessibilityRole="header">
+              {copy.title}
+            </RNText>
+            <RNText style={[styles.errorBody, body]}>{copy.body}</RNText>
+          </View>
+        );
+      })}
       {detail ? <RNText style={styles.errorDetail}>{detail}</RNText> : null}
     </View>
   );
@@ -151,10 +164,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 24,
-    gap: 12,
+    gap: 24,
     backgroundColor: palette.nightTeal,
   },
+  errorBlock: { gap: 12 },
   errorTitle: { color: palette.parchment, fontSize: 22, fontWeight: '600' },
   errorBody: { color: palette.parchment, fontSize: 16, lineHeight: 22 },
   errorDetail: { color: palette.lanternGold, fontSize: 13 },
+  // Right to left, with extra line height so Nastaliq's stacked letters don't clip.
+  urdu: { writingDirection: 'rtl', textAlign: 'right', lineHeight: 40 },
 });

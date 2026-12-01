@@ -18,6 +18,7 @@ import {
   type SkPaint,
   type SkPath,
   type SkPicture,
+  type SkSurface,
 } from '@shopify/react-native-skia';
 import type { CategoryKey, Marble } from '../../engine/types';
 import { rgba } from '../colour';
@@ -180,6 +181,14 @@ export function drawSparkle(canvas: SkCanvas, x: number, y: number, r: number, t
   }
 }
 
+/** A picture with nothing in it, for layers that currently have nothing to show. */
+export function emptyPicture(): SkPicture {
+  const recorder = Skia.PictureRecorder();
+  recorder.beginRecording(Skia.XYWHRect(0, 0, 1, 1));
+  const pic = recorder.finishRecordingAsPicture();
+  recorder.dispose?.();
+  return pic;
+}
 
 /** Records marbles into a picture; glyphs are drawn when a marble is at least `glyphMinR` units across. */
 export function recordMarbles(items: readonly PlacedMarble[], scheme: ColorScheme, glyphMinR: number): SkPicture {
@@ -221,19 +230,26 @@ export function rasterize(
   bounds: { x: number; y: number; width: number; height: number },
   pixelsPerUnit: number,
 ): SkImage | null {
+  let surface: SkSurface | null = null;
   try {
     const w = Math.ceil(bounds.width * pixelsPerUnit);
     const h = Math.ceil(bounds.height * pixelsPerUnit);
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return null;
-    const surface = Skia.Surface.MakeOffscreen(w, h);
+    surface = Skia.Surface.MakeOffscreen(w, h);
     if (!surface) return null;
     const canvas = surface.getCanvas();
     canvas.scale(pixelsPerUnit, pixelsPerUnit);
     canvas.translate(-bounds.x, -bounds.y);
     canvas.drawPicture(picture);
     surface.flush();
-    return surface.makeImageSnapshot().makeNonTextureImage();
+    // The CPU copy owns its pixels, so the GPU snapshot and surface can go now.
+    const snapshot = surface.makeImageSnapshot();
+    const image = snapshot.makeNonTextureImage();
+    snapshot.dispose();
+    return image;
   } catch {
     return null;
+  } finally {
+    surface?.dispose();
   }
 }

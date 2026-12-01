@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { Share } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { bindMizanStore } from '../../../store/hooks';
 import { habitId, onboarded, type TestStore } from '../../../store/__tests__/helpers';
 import { ThemeProvider } from '../../../theme/ThemeProvider';
 import { onHomeEvent, resetHomeEvents } from '../homeEvents';
+import { isForegroundStatus } from '../visibility';
 // jest.mock calls below are hoisted above these imports by babel-jest.
 import JarHome from '../../../app/(tabs)/index';
 import DailyCard from '../../../app/daily';
@@ -18,15 +19,19 @@ jest.mock('../../../store/runtime', () => ({ initMizanStore: jest.fn(), getMizan
 
 jest.mock('expo-router', () => {
   const params: { current: Record<string, string> } = { current: {} };
+  const focus = { current: true };
   return {
     router: { back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
     useLocalSearchParams: () => params.current,
+    useIsFocused: () => focus.current,
     __params: params,
+    __focus: focus,
   };
 });
 const routerMock = jest.requireMock('expo-router') as {
   router: { back: jest.Mock; push: jest.Mock; replace: jest.Mock; canGoBack: jest.Mock };
   __params: { current: Record<string, string> };
+  __focus: { current: boolean };
 };
 const mockRouter = routerMock.router;
 const setParams = (p: Record<string, string>) => {
@@ -38,7 +43,10 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View },
-    useSharedValue: (v: number) => ({ value: v }),
+    useSharedValue: (v: number) => {
+      const sv = { value: v, get: () => sv.value, set: (n: number) => void (sv.value = n) };
+      return sv;
+    },
     useAnimatedStyle: (fn: () => object) => fn(),
     withSpring: (v: number) => v,
     withTiming: (v: number) => v,
@@ -57,14 +65,18 @@ jest.mock('../reminders', () => ({ refreshRemindersSoon: jest.fn() }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
-function wrap(ui: ReactElement) {
-  return render(
+function tree(ui: ReactElement) {
+  return (
     <SafeAreaProvider initialMetrics={metrics}>
       <ThemeProvider preference="light" language="en" haptics={false}>
         {ui}
       </ThemeProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+}
+
+function wrap(ui: ReactElement) {
+  return render(tree(ui));
 }
 
 let t: TestStore;
@@ -165,6 +177,19 @@ describe('jar home', () => {
     expect(screen.getByText('Undone. The marble is back in your hand.')).toBeTruthy();
   });
 
+  test('the salah chip logs a specific prayer (in order without a location) and says which', async () => {
+    await wrap(<JarHome />);
+    const salah = habitId(t, 'salah');
+    await fireEvent.press(screen.getByTestId(`chip-${salah}`));
+    expect(screen.getByText('Fajr marked as prayed.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`chip-${salah}`));
+    const logs = t.store.getState().logs.filter((l) => l.habitId === salah && !l.undoneAt);
+    expect(logs.map((l) => l.prayer)).toEqual(['fajr', 'dhuhr']);
+    // Long-press still takes back the newest log.
+    await fireEvent(screen.getByTestId(`chip-${salah}`), 'longPress');
+    expect(t.store.getState().logs.filter((l) => l.habitId === salah && !l.undoneAt).map((l) => l.prayer)).toEqual(['fajr']);
+  });
+
   test('long-press with nothing to undo offers "I intended"', async () => {
     await wrap(<JarHome />);
     const water = habitId(t, 'water');
@@ -180,5 +205,47 @@ describe('jar home', () => {
     expect(screen.getByText('No habits yet')).toBeTruthy();
     await fireEvent.press(screen.getByText('Add habit'));
     expect(mockRouter.push).toHaveBeenCalledWith('/habit/new');
+  });
+});
+
+describe('month-end seal', () => {
+  test('only an app in the foreground counts as seen', () => {
+    expect(isForegroundStatus('active')).toBe(true);
+    expect(isForegroundStatus('unknown')).toBe(true);
+    expect(isForegroundStatus('background')).toBe(false);
+    expect(isForegroundStatus('inactive')).toBe(false);
+  });
+
+  afterEach(() => {
+    routerMock.__focus.current = true;
+    jest.useRealTimers();
+  });
+
+  test('the sealed jar waits for the jar screen to be seen before it corks, slides and invites', async () => {
+    t.store.getState().logDone(habitId(t, 'water'), 8);
+    t.setNow('2027-01-02');
+    t.store.getState().refreshToday();
+    expect(t.store.getState().justSealed.map((j) => j.periodKey)).toEqual(['2026-12']);
+
+    jest.useFakeTimers();
+    routerMock.__focus.current = false;
+    const view = await wrap(<JarHome />);
+    // Another tab is showing: nothing plays, not even the safety-net timeout.
+    await act(async () => {
+      jest.advanceTimersByTime(20_000);
+    });
+    expect(screen.queryByTestId('home-sealed-invite')).toBeNull();
+    expect(t.store.getState().justSealed).toHaveLength(1);
+
+    routerMock.__focus.current = true;
+    await view.rerender(tree(<JarHome />));
+    // Step the clock so each phase (cork, slide) can start the next.
+    for (let i = 0; i < 40; i++) {
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+    }
+    expect(screen.getByTestId('home-sealed-invite')).toBeTruthy();
+    expect(t.store.getState().justSealed).toHaveLength(0);
   });
 });

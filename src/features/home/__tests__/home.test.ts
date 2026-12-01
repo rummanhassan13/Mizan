@@ -166,6 +166,20 @@ describe('seal sequence', () => {
     expect(sealReducer(s, { type: 'dismiss' })).toEqual(IDLE);
   });
 
+  test('a jar withdrawn mid-ceremony (Hijri offset change) cancels it', () => {
+    const sealing = initialSealState([rajab]);
+    expect(sealReducer(sealing, { type: 'withdrawn', jars: [rajab] })).toBe(sealing);
+    expect(sealReducer(sealing, { type: 'withdrawn', jars: [] })).toEqual(IDLE);
+    const sliding = sealReducer(sealing, { type: 'sealed' });
+    expect(sealReducer(sliding, { type: 'withdrawn', jars: [jumada] })).toEqual(IDLE);
+    // Same key in the other calendar is a different jar.
+    expect(sealReducer(sliding, { type: 'withdrawn', jars: [{ ...rajab, periodType: 'gregorian' }] })).toEqual(IDLE);
+    // The invite stays: acknowledging empties the list on purpose.
+    const invite = sealReducer(sliding, { type: 'slid' });
+    expect(sealReducer(invite, { type: 'withdrawn', jars: [] })).toBe(invite);
+    expect(sealReducer(IDLE, { type: 'withdrawn', jars: [] })).toBe(IDLE);
+  });
+
   test('latest sealed jar is animated', () => {
     expect(latestSealed([rajab, jumada])).toBe(rajab);
     expect(latestSealed([])).toBeNull();
@@ -306,6 +320,17 @@ describe('motivation line', () => {
       '2026-12-12',
     );
     expect(resisted?.kind).toBe('mercy');
+  });
+
+  test('a gold marble for resisting earns the bad-habit streak line', () => {
+    const logs = [{ type: 'resisted' as const, createdAt: '2026-12-12T08:00:00Z', undoneAt: null }];
+    const gold = lineForEvent({ type: 'resisted', haze: 0, logs, gold: { habitName: 'Smoking', streak: 7 } }, 'en', '2026-12-12');
+    expect(gold?.kind).toBe('streak');
+    expect(gold?.key).toMatch(/^streak\.bad/);
+    const ur = lineForEvent({ type: 'resisted', haze: 0, logs, gold: { habitName: 'سگریٹ', streak: 14 } }, 'ur', '2026-12-12');
+    expect(ur?.kind).toBe('streak');
+    // Without gold, resisting keeps its mercy line.
+    expect(lineForEvent({ type: 'resisted', haze: 0, logs, gold: null }, 'en', '2026-12-12')?.kind).toBe('mercy');
   });
 
   test('an event line lasts for its day only', () => {

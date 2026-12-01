@@ -6,7 +6,7 @@
  * partials and filtered noise, rendered deterministically (seeded noise), so
  * running this again produces identical files.
  *
- *   node src/jar/scripts/synthesize-sounds.js
+ *   node scripts/synthesize-sounds.js
  */
 'use strict';
 
@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RATE = 44100;
-const OUT_DIR = path.resolve(__dirname, '../../../assets/sounds');
+const OUT_DIR = path.resolve(__dirname, '../assets/sounds');
 
 /** Small deterministic PRNG (mulberry32), so output is reproducible. */
 function rng(seed) {

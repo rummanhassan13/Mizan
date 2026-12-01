@@ -1,9 +1,11 @@
-import { KIND_WEIGHT, unitSizes } from './capacity';
+import { capacityDays, KIND_WEIGHT, unitSizes } from './capacity';
 import { dayState, indexLogs, isMet } from './days';
-import { isScheduled, target } from './schedule';
+import type { LogIndex } from './days';
+import { habitOn, isScheduled, target } from './schedule';
 import { expectedDays, streakInfo } from './streaks';
 import type {
   ExcusedPeriod,
+  FrozenUnits,
   Habit,
   HijriLookup,
   LocalDate,
@@ -23,6 +25,13 @@ export interface JarInput {
   hijri: HijriLookup;
   /** Moon marbles ship in v1.1; off by default. */
   moonMarbles?: boolean;
+  /** Units frozen for days already lived (see `freezeUnits`); they are used as they are. */
+  frozenUnits?: FrozenUnits | null;
+  /**
+   * A ready-made `indexLogs(logs)` for these same logs. Callers that cache it
+   * per logs array pass it so a rebuild does not re-index every log.
+   */
+  index?: LogIndex;
 }
 
 export interface Jar {
@@ -52,8 +61,8 @@ const ORDER: Record<MarbleKind, number> = {
 export function buildJar(input: JarInput): Jar {
   const { habits, logs, excused, period, today, hijri } = input;
   const inPeriod = new Set(period.days);
-  const index = indexLogs(logs);
-  const sizes = unitSizes(period, habits, excused, hijri, index);
+  const index = input.index ?? indexLogs(logs);
+  const sizes = unitSizes(period, habits, excused, hijri, index, input.frozenUnits);
   const marbles: Marble[] = [];
 
   const push = (
@@ -97,13 +106,15 @@ export function buildJar(input: JarInput): Jar {
         continue;
       }
 
-      const t = target(habit);
+      // That day's rules: editing the target later never changes past marbles or their ids.
+      const rules = habitOn(habit, date);
+      const t = target(rules);
       let units = 0;
       for (const l of state.logs) {
         if (l.type !== 'done') continue;
         const before = units;
         units += Math.max(0, l.count);
-        if (habit.marblePerUnit) {
+        if (rules.marblePerUnit) {
           for (let u = before + 1; u <= Math.min(units, t); u++) {
             push('good', habit, date, `good:${habit.id}:${date}:${u}`, l.createdAt, l.id);
           }
@@ -141,6 +152,21 @@ export function buildJar(input: JarInput): Jar {
   );
   const fill = marbles.reduce((sum, m) => sum + m.size, 0);
   return { marbles, fill };
+}
+
+/**
+ * The capacity of every period day up to and including `through`, for the
+ * store to save on the jar row. Days already in `input.frozenUnits` come
+ * back unchanged; the rest are worked out from what is known now. Freeze a
+ * day once its first marble drops or once it has passed, and later edits
+ * will never resize marbles already in the jar.
+ */
+export function freezeUnits(input: Omit<JarInput, 'today' | 'moonMarbles'>, through: LocalDate): FrozenUnits {
+  const { habits, logs, excused, period, hijri } = input;
+  const days = capacityDays(period, habits, excused, hijri, indexLogs(logs), input.frozenUnits);
+  const out: FrozenUnits = {};
+  for (const [d, f] of days) if (d <= through) out[d] = f;
+  return out;
 }
 
 function lastLogAt(index: ReturnType<typeof indexLogs>, habitId: string, date: LocalDate): string {

@@ -113,6 +113,18 @@ describe('parseEnvelope', () => {
     expect(code({ ...env, p: 9 })).toBe('damaged');
   });
 
+  test('bounds the combined scrypt memory and work, not just each parameter', () => {
+    // Each in range on its own, but 128 * r * N would be 2 GiB.
+    expect(code({ ...env, N: 2 ** 20, r: 16, p: 1 })).toBe('damaged');
+    // 128 MiB: still over the 64 MiB memory cap.
+    expect(code({ ...env, N: 2 ** 17, r: 8, p: 1 })).toBe('damaged');
+    // 64 MiB of memory, but p = 4 makes 2^21 work.
+    expect(code({ ...env, N: 2 ** 16, r: 8, p: 4 })).toBe('damaged');
+    // The app's own setting and double it are accepted.
+    expect(code({ ...env, N: 2 ** 15, r: 8, p: 1 })).toBe('ok');
+    expect(code({ ...env, N: 2 ** 16, r: 8, p: 1 })).toBe('ok');
+  });
+
   test('rejects malformed fields', () => {
     expect(code({ ...env, iv: 'AAAA' })).toBe('damaged');
     expect(code({ ...env, salt: '***' })).toBe('damaged');

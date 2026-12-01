@@ -157,4 +157,16 @@ describe('displayText and shareText', () => {
     expect(text).toContain('Sahih');
     expect(text).toContain('Translation: EN translator');
   });
+  it('labels the translator in the app language', () => {
+    const text = shareText(item('x', []), 'ur');
+    expect(text).toContain('ترجمہ: UR translator');
+    expect(text).not.toContain('Translation:');
+  });
+  it('keeps the app-language label when Urdu falls back to English', () => {
+    const noUrdu = item('y', [], { urdu: null, translator: { english: 'EN', urdu: null } });
+    expect(shareText(noUrdu, 'ur')).toContain('ترجمہ: EN');
+  });
+  it('accepts a label from the caller', () => {
+    expect(shareText(item('x', []), 'en', { translationLabel: 'Tr' })).toContain('Tr: EN translator');
+  });
 });

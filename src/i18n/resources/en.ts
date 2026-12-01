@@ -172,7 +172,6 @@ export const en = {
     confirmRamadanBody: 'Confirming adjusts Hijri dates for the whole month to match your local moon sighting.',
     confirmRamadanYes: 'Yes, today is 1 Ramadan',
     confirmRamadanNo: 'Not here yet',
-    emptyJar: 'A fresh jar. Tap a habit below to drop the first marble.',
     noHabitsTitle: 'No habits yet',
     noHabitsBody: 'Add a habit or two to start filling your jar.',
     addHabit: 'Add habit',
@@ -351,7 +350,7 @@ export const en = {
     },
     location: {
       title: 'Prayer times',
-      body: 'Worked out on this phone, offline. Your location never leaves it.',
+      body: 'Worked out on this phone, offline. Mizan never sends your location anywhere.',
       useMyLocation: 'Use my location',
       locating: 'Finding your location…',
       orCity: 'Or search for your city',

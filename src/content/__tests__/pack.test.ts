@@ -73,6 +73,14 @@ describe('bundled content pack', () => {
     for (const i of afterSlip) expect(i.english).not.toMatch(WARNING_WORDS);
   });
 
+  it('keeps reward counts (hasanat numbers) out of the after-slip pool', () => {
+    // Plan tone rules: after a slip, mercy only; no hasanat numbers.
+    const REWARD_COUNTS = /\b(ten|seven hundred|700)\b[^.]{0,40}\b(times|virtues|good deeds|fold)\b|seven hundred/i;
+    for (const i of items.filter((x) => x.tags.includes('after_slip'))) {
+      expect([i.id, REWARD_COUNTS.test(i.english)]).toEqual([i.id, false]);
+    }
+  });
+
   it('starts every item unreviewed or carries a reviewer name', () => {
     for (const i of items) {
       if (i.reviewStatus === 'approved') expect(i.reviewedBy).toBeTruthy();

@@ -12,7 +12,7 @@ import {
   BACKUP_VERSION,
   type BackupData,
   type ExcusedPeriodRecord,
-  type HabitPatch,
+  type HabitUpdate,
   type HabitRecord,
   type JarRecord,
   type LogRecord,
@@ -69,6 +69,9 @@ const habitFromRow = (r: HabitRow): HabitRecord => {
     updatedAt: r.updatedAt,
   };
   if (r.excuseGroup) h.excuseGroup = r.excuseGroup;
+  if (r.season) h.season = r.season;
+  if (r.pastRules?.length) h.pastRules = r.pastRules;
+  if (r.pauses?.length) h.pauses = r.pauses;
   return h;
 };
 
@@ -92,11 +95,49 @@ const habitToRow = (h: HabitRecord): HabitRow => ({
   sort: h.sort,
   createdAt: h.createdAt,
   updatedAt: h.updatedAt,
+  season: h.season ?? null,
+  pastRules: h.pastRules ?? [],
+  pauses: h.pauses ?? [],
 });
 
-const logFromRow = (r: LogRow): LogRecord => ({ ...r });
+/** A stored log; `prayer` is left out when NULL, as the memory repository keeps it. */
+const logFromRow = (r: LogRow): LogRecord => {
+  const { prayer, ...rest } = r;
+  return prayer ? { ...rest, prayer } : rest;
+};
 
-const jarFromRow = (r: JarRow): JarRecord => ({ ...r, summary: r.summary ?? null });
+/** The row for a log: `prayer` is NULL unless set. */
+const logToRow = (l: LogRecord): typeof t.logs.$inferInsert => ({
+  id: l.id,
+  habitId: l.habitId,
+  localDate: l.localDate,
+  hijriDate: l.hijriDate,
+  type: l.type,
+  count: l.count,
+  createdAt: l.createdAt,
+  undoneAt: l.undoneAt ?? null,
+  repentedAt: l.repentedAt ?? null,
+  prayer: l.prayer ?? null,
+});
+
+const jarFromRow = (r: JarRow): JarRecord => {
+  const { units, sealSeenAt, ...rest } = r;
+  const j: JarRecord = { ...rest, summary: r.summary ?? null };
+  if (units) j.units = units;
+  if (sealSeenAt) j.sealSeenAt = sealSeenAt;
+  return j;
+};
+
+const jarToRow = (j: JarRecord): JarRow => ({
+  periodKey: j.periodKey,
+  periodType: j.periodType,
+  label: j.label,
+  openedAt: j.openedAt,
+  sealedAt: j.sealedAt,
+  summary: j.summary,
+  units: j.units ?? null,
+  sealSeenAt: j.sealSeenAt ?? null,
+});
 
 const excusedFromRow = (r: ExcusedRow): ExcusedPeriodRecord => ({
   id: r.id,
@@ -206,11 +247,15 @@ export function createSqliteRepository(client: SQLiteDatabase): Repository {
     insertHabit(habit) {
       db.insert(t.habits).values(habitToRow(habit)).run();
     },
-    updateHabit(id, patch: HabitPatch, updatedAt) {
+    updateHabit(id, patch: HabitUpdate, updatedAt) {
       const current = getHabit(id);
       if (!current) throw new Error(`Habit ${id} not found`);
       const next: HabitRecord = { ...current, ...patch, updatedAt };
       if ('excuseGroup' in patch && !patch.excuseGroup) delete next.excuseGroup;
+      // Read back exactly as stored: empty history and no season are left out.
+      if (!next.season) delete next.season;
+      if (!next.pastRules?.length) delete next.pastRules;
+      if (!next.pauses?.length) delete next.pauses;
       db.update(t.habits).set(habitToRow(next)).where(eq(t.habits.id, id)).run();
       return next;
     },
@@ -253,7 +298,7 @@ export function createSqliteRepository(client: SQLiteDatabase): Repository {
     },
     getLog,
     insertLog(log) {
-      db.insert(t.logs).values({ ...log }).run();
+      db.insert(t.logs).values(logToRow(log)).run();
     },
     undoLatestLog(habitId: string, localDate: LocalDate, undoneAt: string) {
       return db.transaction((tx) => {
@@ -268,6 +313,14 @@ export function createSqliteRepository(client: SQLiteDatabase): Repository {
         tx.update(t.logs).set({ undoneAt }).where(eq(t.logs.id, latest.id)).run();
         return logFromRow({ ...latest, undoneAt });
       });
+    },
+    undoLog(id, undoneAt) {
+      const res = db
+        .update(t.logs)
+        .set({ undoneAt })
+        .where(and(eq(t.logs.id, id), isNull(t.logs.undoneAt)))
+        .run();
+      return res.changes ? getLog(id) : null;
     },
     setLogRepented(id, repentedAt) {
       const res = db.update(t.logs).set({ repentedAt }).where(eq(t.logs.id, id)).run();
@@ -301,19 +354,9 @@ export function createSqliteRepository(client: SQLiteDatabase): Repository {
       return r ? jarFromRow(r) : null;
     },
     upsertJar(jar) {
-      db.insert(t.jars)
-        .values({ ...jar })
-        .onConflictDoUpdate({
-          target: t.jars.periodKey,
-          set: {
-            periodType: jar.periodType,
-            label: jar.label,
-            openedAt: jar.openedAt,
-            sealedAt: jar.sealedAt,
-            summary: jar.summary,
-          },
-        })
-        .run();
+      const row = jarToRow(jar);
+      const { periodKey: _key, ...set } = row;
+      db.insert(t.jars).values(row).onConflictDoUpdate({ target: t.jars.periodKey, set }).run();
     },
     deleteJar(key) {
       db.transaction((tx) => {
@@ -387,11 +430,11 @@ export function createSqliteRepository(client: SQLiteDatabase): Repository {
         wipe(tx, true);
         writeSettings(tx, mergeSettings(DEFAULT_SETTINGS, data.settings));
         for (const part of chunks(data.habits)) tx.insert(t.habits).values(part.map(habitToRow)).run();
-        for (const part of chunks(data.logs)) tx.insert(t.logs).values(part.map((l) => ({ ...l }))).run();
+        for (const part of chunks(data.logs)) tx.insert(t.logs).values(part.map(logToRow)).run();
         for (const part of chunks(data.excusedPeriods)) {
           tx.insert(t.excusedPeriods).values(part.map(excusedToRow)).run();
         }
-        for (const part of chunks(data.jars)) tx.insert(t.jars).values(part.map((j) => ({ ...j }))).run();
+        for (const part of chunks(data.jars)) tx.insert(t.jars).values(part.map(jarToRow)).run();
         const jarKeys = new Set(data.jars.map((j) => j.periodKey));
         const unique = new Map(
           data.marblePositions.filter((p) => jarKeys.has(p.jarKey)).map((p) => [`${p.jarKey}|${p.marbleId}`, p]),

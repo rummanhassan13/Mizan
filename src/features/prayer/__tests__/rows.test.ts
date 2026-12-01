@@ -1,23 +1,14 @@
-import type { Log } from '../../../engine/types';
-import { todaysPrayers, type TodayPrayers } from '../../../prayer/today';
+import { todaysPrayers, type PrayerLogs, type TodayPrayers } from '../../../prayer/today';
 import type { PrayerSettings } from '../../../prayer/times';
-import {
-  canUndoLastPrayer,
-  isFriday,
-  nextTickDelay,
-  placeText,
-  prayerRows,
-  prayersToMark,
-  signedMinutes,
-} from '../rows';
-import { joinNames, markThroughLabel, PRAYER_STRINGS, prayerString } from '../strings';
+import { isFriday, nextTickDelay, placeText, prayerRows, signedMinutes } from '../rows';
+import { PRAYER_STRINGS, prayerString } from '../strings';
 
 const KARACHI = { latitude: 24.8607, longitude: 67.0011 };
 const SETTINGS: PrayerSettings = { method: 'Karachi', asr: 'hanafi', highLatitudeRule: 'recommended', adjustments: {} };
 const DATE = '2026-12-01'; // a Tuesday
 
 /** Today's prayers in Karachi at a local clock time (Jest runs in UTC; times are relative). */
-function dayAt(units: number, hour: number, date = DATE): TodayPrayers {
+function dayAt(units: number | PrayerLogs, hour: number, date = DATE): TodayPrayers {
   const base = todaysPrayers(KARACHI, date, SETTINGS, units, new Date(2026, 11, 1, 0, 0));
   // Place "now" between prayers by picking times relative to the computed schedule.
   const [fajr, dhuhr, asr, maghrib, isha] = base.prayers.map((p) => p.time.getTime());
@@ -32,27 +23,28 @@ function dayAt(units: number, hour: number, date = DATE): TodayPrayers {
   return todaysPrayers(KARACHI, date, SETTINGS, units, new Date(points[hour]));
 }
 
-const opts = { hasSalah: true, canUndoLast: true, adjustments: {}, date: DATE };
+const opts = { hasSalah: true, adjustments: {}, date: DATE };
+const none: PrayerLogs = { fajr: null, dhuhr: null, asr: null, maghrib: null, isha: null };
 
 describe('prayerRows', () => {
-  test('in Asr with nothing logged: Fajr is the one-tap log, later prayers ask first, future ones wait', () => {
-    const rows = prayerRows(dayAt(0, 3), opts);
+  test('in Asr with nothing logged: every prayer that has begun logs itself, future ones wait', () => {
+    const rows = prayerRows(dayAt(none, 3), opts);
     expect(rows.map((r) => r.name)).toEqual(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
-    expect(rows.map((r) => r.action)).toEqual(['log', 'logThrough', 'logThrough', 'none', 'none']);
-    expect(rows.map((r) => r.unitsToLog)).toEqual([1, 2, 3, 0, 0]);
+    expect(rows.map((r) => r.action)).toEqual(['log', 'log', 'log', 'none', 'none']);
     expect(rows[2].state).toBe('current');
     expect(rows[3].isNext).toBe(true);
   });
 
-  test('logged prayers fill in order; only the last can be undone', () => {
-    const rows = prayerRows(dayAt(2, 3), opts);
-    expect(rows.map((r) => r.logged)).toEqual([true, true, false, false, false]);
-    expect(rows.map((r) => r.action)).toEqual(['none', 'undo', 'log', 'none', 'none']);
+  test('logged state is per prayer, and any prayed one can be undone', () => {
+    const rows = prayerRows(dayAt({ ...none, asr: 'l1', fajr: 'l2' }, 3), opts);
+    expect(rows.map((r) => r.logged)).toEqual([true, false, true, false, false]);
+    expect(rows.map((r) => r.action)).toEqual(['undo', 'log', 'undo', 'none', 'none']);
   });
 
-  test('no undo when the newest log is not a prayer', () => {
-    const rows = prayerRows(dayAt(2, 3), { ...opts, canUndoLast: false });
-    expect(rows[1].action).toBe('none');
+  test('a unit count still reads as prayers in order (older callers)', () => {
+    const rows = prayerRows(dayAt(2, 3), opts);
+    expect(rows.map((r) => r.logged)).toEqual([true, true, false, false, false]);
+    expect(dayAt(2, 3).loggedCount).toBe(2);
   });
 
   test('without a salah habit, rows only show times', () => {
@@ -63,7 +55,7 @@ describe('prayerRows', () => {
   test('all five logged after Isha: nothing to log, Isha can be undone', () => {
     const rows = prayerRows(dayAt(5, 5), opts);
     expect(rows.every((r) => r.logged)).toBe(true);
-    expect(rows[4].action).toBe('undo');
+    expect(rows.every((r) => r.action === 'undo')).toBe(true);
     expect(rows.some((r) => r.isNext)).toBe(false);
   });
 
@@ -79,41 +71,6 @@ describe('prayerRows', () => {
     expect(rows.some((r) => r.jumuah)).toBe(false);
     const friday = prayerRows(dayAt(0, 3, '2026-12-04'), { ...opts, date: '2026-12-04' });
     expect(friday.find((r) => r.name === 'dhuhr')?.jumuah).toBe(true);
-  });
-
-  test('prayersToMark lists the unlogged prayers up to the target', () => {
-    const rows = prayerRows(dayAt(1, 3), opts);
-    expect(prayersToMark(rows, 'asr')).toEqual(['dhuhr', 'asr']);
-    expect(prayersToMark(rows, 'fajr')).toEqual([]);
-  });
-});
-
-describe('canUndoLastPrayer', () => {
-  const log = (id: string, type: Log['type'], at: string, extra: Partial<Log> = {}): Log => ({
-    id,
-    habitId: 'salah',
-    localDate: DATE,
-    type,
-    count: 1,
-    createdAt: at,
-    ...extra,
-  });
-
-  test('true when the newest live log today is a done log', () => {
-    expect(canUndoLastPrayer([log('a', 'done', '1'), log('b', 'done', '2')], 'salah', DATE)).toBe(true);
-  });
-  test('false when the newest is an intention, or nothing is logged', () => {
-    expect(canUndoLastPrayer([log('a', 'done', '1'), log('b', 'intended', '2')], 'salah', DATE)).toBe(false);
-    expect(canUndoLastPrayer([], 'salah', DATE)).toBe(false);
-  });
-  test('ignores undone logs, other habits and other days', () => {
-    const logs = [
-      log('a', 'done', '1'),
-      log('b', 'intended', '2', { undoneAt: '3' }),
-      log('c', 'intended', '4', { habitId: 'other' }),
-      log('d', 'intended', '5', { localDate: '2026-11-30' }),
-    ];
-    expect(canUndoLastPrayer(logs, 'salah', DATE)).toBe(true);
   });
 });
 
@@ -156,14 +113,8 @@ describe('strings', () => {
     }
   });
 
-  test('joins names and pluralises', () => {
-    expect(joinNames(['Fajr'], 'en')).toBe('Fajr');
-    expect(joinNames(['Fajr', 'Dhuhr'], 'en')).toBe('Fajr and Dhuhr');
-    expect(joinNames(['Fajr', 'Dhuhr', 'Asr'], 'en')).toBe('Fajr, Dhuhr and Asr');
-    expect(joinNames([], 'en')).toBe('');
-    expect(markThroughLabel(1, 'en')).toBe('Mark 1 prayer');
-    expect(markThroughLabel(3, 'en')).toBe('Mark 3 prayers');
-    expect(prayerString('inOrderTitle', 'en', { prayer: 'Asr' })).toBe('Mark Asr?');
+  test('fills placeholders', () => {
+    expect(prayerString('rowA11yLogged', 'en', { prayer: 'Asr', time: '3:10 pm' })).toBe('Asr, 3:10 pm, prayed');
   });
 
   test('copy stays gentle', () => {

@@ -16,8 +16,10 @@ import {
  * Helpers for the prayer screen and the jar header: today's five prayers
  * with their logged state, and the countdown to the next one.
  *
- * Salah is one habit with target 5; each tap logs the next prayer in order,
- * so "units logged today" fully describes which prayers are logged.
+ * Salah is one habit with target 5. Each "done" log says which prayer it was
+ * for (`log.prayer`). Logs made before per-prayer logging have no prayer and
+ * count in order from Fajr, filling whichever prayers the tagged logs left
+ * open (see `prayerLogsOn`).
  */
 
 export type PrayerState = 'past' | 'current' | 'upcoming';
@@ -25,7 +27,7 @@ export type PrayerState = 'past' | 'current' | 'upcoming';
 export interface PrayerSlot {
   name: PrayerName;
   time: Date;
-  /** True when this prayer is logged today (the first `units` prayers are). */
+  /** True when this prayer is logged today. */
   logged: boolean;
   /**
    * `current` while its time is in (Fajr until sunrise, Isha until midnight,
@@ -44,6 +46,73 @@ export interface TodayPrayers {
   loggedCount: number;
   /** The next prayer to begin, rolling over to tomorrow's Fajr after Isha. */
   next: { name: PrayerName; time: Date; tomorrow: boolean };
+}
+
+/** For each prayer, the id of the salah log that covers it today, or null when it isn't logged. */
+export type PrayerLogs = Record<PrayerName, string | null>;
+
+const noPrayerLogs = (): PrayerLogs => ({ fajr: null, dhuhr: null, asr: null, maghrib: null, isha: null });
+
+/**
+ * Which of a date's prayers a salah habit's logs cover, and the log behind
+ * each. Only active (not undone) "done" logs count. A log tagged with a
+ * prayer covers that prayer; an untagged log (made before per-prayer logging)
+ * or any unit beyond the first of a tagged log, or a second log for a prayer
+ * already covered, fills the earliest open prayers in order from Fajr. So the
+ * number of prayers covered always equals the habit's units, capped at five,
+ * which is also how many marbles the engine drops.
+ */
+export function prayerLogsOn(logs: readonly Log[], habitId: string, date: LocalDate): PrayerLogs {
+  const out = noPrayerLogs();
+  const active = logs
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => l.habitId === habitId && l.localDate === date && l.type === 'done' && !l.undoneAt)
+    .sort((a, b) => (a.l.createdAt < b.l.createdAt ? -1 : a.l.createdAt > b.l.createdAt ? 1 : a.i - b.i))
+    .map(({ l }) => l);
+  const inOrder: string[] = [];
+  for (const l of active) {
+    let units = Math.max(0, Math.round(l.count));
+    if (units === 0) continue;
+    if (l.prayer && PRAYERS.includes(l.prayer) && out[l.prayer] === null) {
+      out[l.prayer] = l.id;
+      units -= 1;
+    }
+    for (let u = 0; u < units; u++) inOrder.push(l.id);
+  }
+  for (const id of inOrder) {
+    const open = PRAYERS.find((p) => out[p] === null);
+    if (!open) break;
+    out[open] = id;
+  }
+  return out;
+}
+
+/** The prayers covered in a `PrayerLogs`, in order. */
+export function loggedPrayers(logged: PrayerLogs): PrayerName[] {
+  return PRAYERS.filter((p) => logged[p] !== null);
+}
+
+/**
+ * The prayer a one-tap log (the salah chip on the jar screen) should mark:
+ * the first unlogged prayer whose time has begun, or, when none has (or
+ * there are no times because no location is set), the first unlogged prayer
+ * in order. Null once all five are logged.
+ */
+export function prayerToLog(
+  logged: PrayerLogs,
+  starts: Partial<Record<PrayerName, Date>> | null,
+  now: Date,
+): PrayerName | null {
+  const open = PRAYERS.filter((p) => logged[p] === null);
+  if (open.length === 0) return null;
+  if (starts) {
+    const begun = open.find((p) => {
+      const at = starts[p];
+      return at != null && at.getTime() <= now.getTime();
+    });
+    if (begun) return begun;
+  }
+  return open[0];
 }
 
 /** Number of prayers logged for a given count of salah units (clamped to 0–5). */
@@ -80,20 +149,22 @@ const endOfDay = (date: LocalDate) => {
 
 /**
  * Today's five prayers with times, logged state, which one is in, and the
- * next one to begin. `units` is the salah habit's units logged today.
+ * next one to begin. `logged` is today's `prayerLogsOn` result, or a count of
+ * salah units (then the first `units` prayers count as logged, in order).
  */
 export function todaysPrayers(
   location: Location,
   date: LocalDate,
   settings: PrayerSettings,
-  units: number,
+  logged: PrayerLogs | number,
   now: Date,
 ): TodayPrayers {
   const t = prayerTimesFor(location, date, settings);
   const next = nextPrayer(location, date, now, settings);
   // nextPrayer only rolls over to tomorrow's Fajr once today's Isha has begun.
   const tomorrow = next.time.getTime() > t.isha.getTime();
-  const logged = loggedPrayerCount(units);
+  const isLogged = (name: PrayerName, i: number) =>
+    typeof logged === 'number' ? i < loggedPrayerCount(logged) : logged[name] !== null;
   const prayers = PRAYERS.map((name, i): PrayerSlot => {
     const start = t[name];
     const end =
@@ -104,12 +175,13 @@ export function todaysPrayers(
     return {
       name,
       time: start,
-      logged: i < logged,
+      logged: isLogged(name, i),
       state,
       isNext: !tomorrow && next.name === name,
     };
   });
-  return { date, prayers, sunrise: t.sunrise, loggedCount: logged, next: { ...next, tomorrow } };
+  const loggedCount = prayers.filter((p) => p.logged).length;
+  return { date, prayers, sunrise: t.sunrise, loggedCount, next: { ...next, tomorrow } };
 }
 
 export interface NextPrayerCountdown {

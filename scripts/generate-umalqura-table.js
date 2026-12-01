@@ -9,7 +9,7 @@
  * have 30 days (one 12-bit mask per year), plus the day number of
  * 1 Muharram FIRST_YEAR. Running it again produces an identical file.
  *
- *   node src/calendar/scripts/generate-umalqura-table.js
+ *   node scripts/generate-umalqura-table.js
  */
 'use strict';
 
@@ -18,7 +18,7 @@ const path = require('path');
 
 const FIRST_YEAR = 1400;
 const LAST_YEAR = 1500;
-const OUT = path.resolve(__dirname, '../umalquraTable.ts');
+const OUT = path.resolve(__dirname, '../src/calendar/umalquraTable.ts');
 const MS_PER_DAY = 86_400_000;
 
 const formatter = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {

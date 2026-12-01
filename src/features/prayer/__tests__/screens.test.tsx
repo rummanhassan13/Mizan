@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initI18n } from '../../../i18n';
-import { salahUnitsOn } from '../../../prayer/today';
+import { loggedPrayers, prayerLogsOn, salahUnitsOn } from '../../../prayer/today';
 import { bindMizanStore } from '../../../store/hooks';
 import { habitId, makeTestStore, type TestStore } from '../../../store/__tests__/helpers';
 import { ThemeProvider } from '../../../theme/ThemeProvider';
@@ -23,7 +23,10 @@ jest.mock('react-native-reanimated', () => {
   return {
     __esModule: true,
     default: { View },
-    useSharedValue: (v: number) => ({ value: v }),
+    useSharedValue: (v: number) => {
+      const sv = { value: v, get: () => sv.value, set: (n: number) => void (sv.value = n) };
+      return sv;
+    },
     useAnimatedStyle: (fn: () => object) => fn(),
     withSpring: (v: number) => v,
     withTiming: (v: number) => v,
@@ -67,6 +70,11 @@ const units = () => {
   return salahUnitsOn(s.logs, habitId(t, 'salah'), s.today);
 };
 
+const prayed = () => {
+  const s = t.store.getState();
+  return loggedPrayers(prayerLogsOn(s.logs, habitId(t, 'salah'), s.today));
+};
+
 beforeAll(() => initI18n('en'));
 
 beforeEach(() => {
@@ -107,33 +115,50 @@ describe('prayer times tab', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/settings/prayer');
   });
 
-  test('tapping the next unlogged prayer logs one salah unit; long-press undoes it', async () => {
+  test('tapping a prayer logs that prayer; long-press undoes it', async () => {
     setup(['salah']);
     await wrap(<PrayerScreen />);
     await fireEvent.press(screen.getByTestId('prayer-row-fajr'));
     expect(units()).toBe(1);
+    expect(prayed()).toEqual(['fajr']);
     expect(screen.getByText('Prayed')).toBeTruthy();
     await fireEvent(screen.getByTestId('prayer-row-fajr'), 'longPress');
     expect(units()).toBe(0);
   });
 
-  test('a later prayer asks first, then marks the earlier ones in order', async () => {
+  test('a later prayer is logged on its own, without marking the earlier ones', async () => {
     setup(['salah']);
     await wrap(<PrayerScreen />);
     await fireEvent.press(screen.getByTestId('prayer-row-asr'));
-    expect(units()).toBe(0);
-    expect(screen.getByText('Mark Asr?')).toBeTruthy();
-    expect(screen.getByText(/also marks Fajr and Dhuhr/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('prayer-confirm-all'));
-    expect(units()).toBe(3);
+    expect(prayed()).toEqual(['asr']);
+    const log = t.store.getState().logs.find((l) => l.habitId === habitId(t, 'salah'));
+    expect(log?.prayer).toBe('asr');
+    // Fajr and Dhuhr still show as not logged, and can be marked separately.
+    expect(screen.getAllByText('Prayed')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('prayer-row-fajr'));
+    expect(prayed()).toEqual(['fajr', 'asr']);
+    // Tapping a prayed row again does nothing.
+    await fireEvent.press(screen.getByTestId('prayer-row-asr'));
+    expect(units()).toBe(2);
   });
 
-  test('"Mark just one" logs a single prayer', async () => {
+  test('long-pressing an earlier prayer undoes that one, not the newest', async () => {
     setup(['salah']);
     await wrap(<PrayerScreen />);
+    await fireEvent.press(screen.getByTestId('prayer-row-fajr'));
     await fireEvent.press(screen.getByTestId('prayer-row-dhuhr'));
-    await fireEvent.press(screen.getByTestId('prayer-confirm-one'));
-    expect(units()).toBe(1);
+    await fireEvent.press(screen.getByTestId('prayer-row-asr'));
+    await fireEvent(screen.getByTestId('prayer-row-dhuhr'), 'longPress');
+    expect(prayed()).toEqual(['fajr', 'asr']);
+  });
+
+  test('older logs without a prayer count in order from Fajr', async () => {
+    setup(['salah']);
+    t.store.getState().logDone(habitId(t, 'salah'), 2);
+    await wrap(<PrayerScreen />);
+    expect(screen.getAllByText('Prayed')).toHaveLength(2);
+    await fireEvent.press(screen.getByTestId('prayer-row-asr'));
+    expect(prayed()).toEqual(['fajr', 'dhuhr', 'asr']);
   });
 
   test('upcoming prayers cannot be marked yet', async () => {

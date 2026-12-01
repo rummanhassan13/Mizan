@@ -143,8 +143,17 @@ export function periodKeyFor(date: LocalDate, mode: MonthMode, offset = 0): stri
   return `${h.year}-${pad(h.month)}`;
 }
 
+const PERIOD_KEY = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/**
+ * The days of the month jar `key` (`2026-12` or `1448-07`). Throws a
+ * RangeError for a malformed key, instead of looping on NaN dates.
+ */
 export function periodFor(key: string, mode: MonthMode, offset = 0): Period {
-  const [y, m] = key.split('-').map(Number);
+  const match = PERIOD_KEY.exec(key);
+  if (!match) throw new RangeError(`Invalid period key: ${JSON.stringify(key)}`);
+  const y = Number(match[1]);
+  const m = Number(match[2]);
   const days = mode === 'gregorian' ? gregorianMonthDays(y, m) : hijriMonthDays(y, m, offset);
   return { mode, key, days };
 }

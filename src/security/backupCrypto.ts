@@ -120,6 +120,11 @@ export async function encryptBackup(json: string, passphrase: string, options: E
 
 const isPowerOfTwo = (n: number) => Number.isInteger(n) && n > 1 && (n & (n - 1)) === 0;
 
+/** Most memory an imported file may ask scrypt for (128 * r * N bytes): double the app's own 32 MiB. */
+export const MAX_SCRYPT_MEMORY = 64 * 1024 * 1024;
+/** Most work (N * r * p) an imported file may ask for: 4 times the app's own setting. */
+export const MAX_SCRYPT_WORK = 2 ** 20;
+
 /**
  * Checks an unknown value (parsed file contents) is a well-formed envelope.
  * Cost parameters are bounded so a hostile file can't make the phone run out
@@ -144,6 +149,8 @@ export function parseEnvelope(input: unknown): BackupEnvelope {
   const p = e.p as number;
   if (!isPowerOfTwo(N) || N < 2 ** 10 || N > 2 ** 20) throw new BackupCryptoError('damaged');
   if (!Number.isInteger(r) || r < 1 || r > 16 || !Number.isInteger(p) || p < 1 || p > 4) throw new BackupCryptoError('damaged');
+  // Each parameter can be in range while their product still needs gigabytes; bound the real cost.
+  if (128 * r * N > MAX_SCRYPT_MEMORY || N * r * p > MAX_SCRYPT_WORK) throw new BackupCryptoError('damaged');
   if (typeof e.salt !== 'string' || typeof e.iv !== 'string' || typeof e.ciphertext !== 'string') {
     throw new BackupCryptoError('damaged');
   }

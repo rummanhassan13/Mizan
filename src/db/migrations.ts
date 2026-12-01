@@ -111,6 +111,29 @@ CREATE INDEX scheduled_notifications_fire_at ON scheduled_notifications (fire_at
 ${seedCategories}
 `,
   },
+  {
+    // Habit history (rules before each edit, archived stretches, seasons),
+    // frozen daily capacity per jar, and the seal ceremony flag.
+    version: 2,
+    sql: `
+ALTER TABLE habits ADD COLUMN season TEXT CHECK (season IS NULL OR season = 'ramadan');
+ALTER TABLE habits ADD COLUMN past_rules TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE habits ADD COLUMN pauses TEXT NOT NULL DEFAULT '[]';
+UPDATE habits SET season = 'ramadan' WHERE preset_key IN ('ramadan_fast', 'taraweeh', 'daily_juz');
+
+ALTER TABLE jars ADD COLUMN units TEXT;
+ALTER TABLE jars ADD COLUMN seal_seen_at TEXT;
+UPDATE jars SET seal_seen_at = sealed_at WHERE sealed_at IS NOT NULL;
+`,
+  },
+  {
+    // Per-prayer salah logging: which prayer a log was for. Older logs keep
+    // NULL and are counted in order from Fajr.
+    version: 3,
+    sql: `
+ALTER TABLE logs ADD COLUMN prayer TEXT CHECK (prayer IS NULL OR prayer IN ('fajr', 'dhuhr', 'asr', 'maghrib', 'isha'));
+`,
+  },
 ];
 
 /** The schema version a fully migrated database has. */

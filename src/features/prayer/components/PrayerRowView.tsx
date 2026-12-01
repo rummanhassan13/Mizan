@@ -92,7 +92,7 @@ export function PrayerRowView({ row, onPress, onUndo }: PrayerRowViewProps) {
     </View>
   );
 
-  const tappable = row.action === 'log' || row.action === 'logThrough';
+  const tappable = row.action === 'log';
   const undoable = row.action === 'undo';
   if (!tappable && !undoable) {
     return (

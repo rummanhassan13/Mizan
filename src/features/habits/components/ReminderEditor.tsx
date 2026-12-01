@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import type { HabitReminder } from '../../../db/types';
+import type { QuietHoursPrefs } from '../../../notifications/types';
 import { prayerLabel, useLanguage, useTranslation } from '../../../i18n';
 import { PRAYERS } from '../../../prayer/times';
 import { useTheme } from '../../../theme';
@@ -13,6 +14,7 @@ import {
   REMINDER_OFFSET_MAX,
   REMINDER_OFFSET_MIN,
   REMINDER_OFFSET_STEP,
+  reminderInQuietHours,
   removeReminder,
   replaceReminder,
   switchReminderKind,
@@ -26,13 +28,15 @@ export interface ReminderEditorProps {
   duplicates?: readonly number[];
   /** A habit being left: reassure that its name stays off the lock screen. */
   isBadHabit?: boolean;
+  /** The user's quiet hours: a clock-time reminder inside them gets a note (it won't be sent). */
+  quietHours?: QuietHoursPrefs | null;
   testID?: string;
 }
 
 /**
  * Zero or more reminders: each a clock time or "N min before/after a prayer".
  */
-export function ReminderEditor({ reminders, onChange, duplicates = [], isBadHabit, testID }: ReminderEditorProps) {
+export function ReminderEditor({ reminders, onChange, duplicates = [], isBadHabit, quietHours, testID }: ReminderEditorProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const lang = useLanguage();
@@ -115,6 +119,16 @@ export function ReminderEditor({ reminders, onChange, duplicates = [], isBadHabi
               {isDup ? (
                 <Text variant="caption" tone="danger" accessibilityLiveRegion="polite">
                   {s('duplicateReminder')}
+                </Text>
+              ) : null}
+              {!isDup && reminderInQuietHours(r, quietHours) ? (
+                <Text
+                  variant="caption"
+                  tone="muted"
+                  accessibilityLiveRegion="polite"
+                  testID={testID ? `${testID}-quiet-${i}` : undefined}
+                >
+                  {s('reminderQuietNote')}
                 </Text>
               ) : null}
             </View>

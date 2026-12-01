@@ -1,5 +1,5 @@
 import type { MonthSummary } from '../engine/summary';
-import type { CategoryKey, ExcusedPeriod, Habit, LocalDate, Log } from '../engine/types';
+import type { CategoryKey, ExcusedPeriod, FrozenUnits, Habit, LocalDate, Log } from '../engine/types';
 import type { CalcMethod, PrayerName, PrayerSettings } from '../prayer/times';
 
 /**
@@ -42,6 +42,11 @@ export interface HabitRecord extends Habit {
   sort: number;
   createdAt: string;
   updatedAt: string;
+  /*
+   * Inherited from Habit and managed by the store, never by the editor:
+   * `season` (Ramadan presets), `pastRules` (rules before each edit) and
+   * `pauses` (earlier archived stretches). Left out when empty.
+   */
 }
 
 /** A log as stored. Carries the Hijri date (`YYYY-MM-DD` in AH) worked out at log time. */
@@ -49,6 +54,10 @@ export interface LogRecord extends Log {
   hijriDate: string;
   undoneAt: string | null;
   repentedAt: string | null;
+  /*
+   * `prayer` (inherited from Log): which prayer a salah log was for. Left out
+   * when there is none (every non-salah log, and salah logs made before v3).
+   */
 }
 
 export interface ExcusedPeriodRecord extends ExcusedPeriod {
@@ -69,6 +78,17 @@ export interface JarRecord {
   sealedAt: string | null;
   /** Month review numbers frozen at seal time. Null while open. */
   summary: MonthSummary | null;
+  /**
+   * Each lived day's marble unit, frozen so later edits never resize marbles
+   * already in the jar (see `freezeUnits` in the engine). Missing until a day is frozen.
+   */
+  units?: FrozenUnits | null;
+  /**
+   * When the seal ceremony (cork, label, slide to the shelf) was shown. A
+   * sealed jar without it still owes the ceremony, even if it was sealed by
+   * a background task in another JS context. Missing means not shown.
+   */
+  sealSeenAt?: string | null;
 }
 
 /** A settled marble's cached position, so the jar looks the same on every open. */
@@ -193,6 +213,9 @@ export type HabitPatch = Partial<
   >
 >;
 
+/** What the repository can change on a habit: the editable fields plus the history the store keeps. */
+export type HabitUpdate = HabitPatch & Partial<Pick<HabitRecord, 'season' | 'pastRules' | 'pauses'>>;
+
 export type ExcusedPatch = Partial<Pick<ExcusedPeriodRecord, 'start' | 'end' | 'scope' | 'reason'>>;
 
 export interface LogQuery {
@@ -202,8 +225,11 @@ export interface LogQuery {
   to?: LocalDate;
 }
 
-/** Bump when BackupData's shape changes; `parseBackup` upgrades older versions. */
-export const BACKUP_VERSION = 1;
+/**
+ * Bump when BackupData's shape changes; `parseBackup` upgrades older versions.
+ * v2: habit history, frozen jar units, seal flag. v3: `prayer` on salah logs.
+ */
+export const BACKUP_VERSION = 3;
 export const BACKUP_FORMAT = 'mizan-backup';
 
 /** A plain, JSON-serialisable copy of the whole database. Encryption happens elsewhere. */

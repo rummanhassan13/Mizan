@@ -56,6 +56,9 @@ const en = {
   ramadanBadge: 'Ramadan',
   archiveShort: 'Archive',
   restoreShort: 'Restore',
+  rulesFromToday: 'Changes to the schedule and target apply from today. Earlier days keep the rules they had.',
+  reminderQuietNote: 'This time is inside your quiet hours, so this reminder won’t be sent. Change the time or your quiet hours.',
+  seasonRamadan: 'In Ramadan',
 } as const;
 
 type Key = keyof typeof en;
@@ -108,6 +111,9 @@ const ur: Record<Key, string> = {
   ramadanBadge: 'رمضان',
   archiveShort: 'محفوظ کریں',
   restoreShort: 'بحال کریں',
+  rulesFromToday: 'شیڈول اور ہدف میں تبدیلیاں آج سے لاگو ہوں گی۔ پچھلے دن اپنے پرانے اصولوں پر رہیں گے۔',
+  reminderQuietNote: 'یہ وقت آپ کے خاموش اوقات میں ہے، اس لیے یہ یاد دہانی نہیں بھیجی جائے گی۔ وقت یا خاموش اوقات بدل لیں۔',
+  seasonRamadan: 'رمضان میں',
 };
 
 const TABLE: Record<AppLanguage, Record<Key, string>> = { en, ur };

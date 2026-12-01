@@ -14,7 +14,7 @@ import type { Positions } from '../plan';
 import { type ColorScheme, sceneColours } from '../styles';
 import { recordMarbles } from './draw';
 import { JarBack, JarFront } from './JarLayers';
-import { SealLayer, useLabelFont } from './SealLayer';
+import { recordSeal, useLabelFont } from './SealLayer';
 
 export interface MiniJarProps {
   marbles: readonly Marble[];
@@ -56,6 +56,12 @@ export function MiniJar({
     return items.length ? recordMarbles(items, colorScheme, glyphMinR) : null;
   }, [marbles, positions, colorScheme, glyphMinR]);
   const showText = fit.scale >= LABEL_MIN_SCALE;
+  const sealLabel = showText ? label : label ? ' ' : undefined;
+  // A static picture, not <SealLayer/>: shelf jars never animate the seal.
+  const seal = useMemo(
+    () => (sealed ? recordSeal(sealLabel, font, colorScheme) : null),
+    [sealed, sealLabel, font, colorScheme],
+  );
 
   return (
     <View
@@ -76,16 +82,7 @@ export function MiniJar({
           <JarBack colours={colours} />
           {picture && <Picture picture={picture} />}
           <JarFront colours={colours} haze={0} />
-          {sealed && (
-            <SealLayer
-              sealed
-              label={showText ? label : label ? ' ' : undefined}
-              playKey={0}
-              reducedMotion
-              font={font}
-              scheme={colorScheme}
-            />
-          )}
+          {seal && <Picture picture={seal} />}
         </Group>
       </Canvas>
     </View>

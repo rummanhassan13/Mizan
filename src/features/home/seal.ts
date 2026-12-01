@@ -24,6 +24,12 @@ export type SealState =
 
 export type SealEvent =
   | { type: 'detected'; jars: readonly SealedJarRef[] }
+  /**
+   * The store's current just-sealed list. A jar can leave it without being
+   * acknowledged (a Hijri offset change reopens or discards it); a ceremony
+   * still playing for such a jar is cancelled.
+   */
+  | { type: 'withdrawn'; jars: readonly SealedJarRef[] }
   | { type: 'sealed' }
   | { type: 'slid' }
   | { type: 'dismiss' };
@@ -48,6 +54,11 @@ export function sealReducer(state: SealState, event: SealEvent): SealState {
       if (!jar) return state;
       if (state.phase === 'invite' && state.jar.periodKey === jar.periodKey) return state;
       return { phase: 'sealing', jar };
+    }
+    case 'withdrawn': {
+      if (state.phase !== 'sealing' && state.phase !== 'sliding') return state;
+      const still = event.jars.some((j) => j.periodKey === state.jar.periodKey && j.periodType === state.jar.periodType);
+      return still ? state : IDLE;
     }
     case 'sealed':
       return state.phase === 'sealing' ? { phase: 'sliding', jar: state.jar } : state;

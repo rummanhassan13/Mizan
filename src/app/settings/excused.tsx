@@ -6,7 +6,7 @@ import { useExcusedPeriods, useMizanActions, useToday } from '../../store';
 import { useTheme } from '../../theme';
 import { Badge, Button, Card, Header, IconButton, ListSection, Screen, SegmentedControl, Text, TextField } from '../../ui';
 import { Notice } from '../../features/settings/components/Notice';
-import { cleanReason, periodDates, periodLength, splitExcused } from '../../features/settings/excused';
+import { cleanReason, periodDates, periodLength, resumableToday, splitExcused } from '../../features/settings/excused';
 import { goBackToSettings } from '../../features/settings/navigation';
 import { refreshRemindersSoon } from '../../features/settings/sync';
 import { useSettingsStrings } from '../../features/settings/useSettingsStrings';
@@ -24,18 +24,33 @@ export default function ExcusedSettingsScreen() {
   const s = useSettingsStrings();
   const today = useToday();
   const periods = useExcusedPeriods();
-  const { startExcused, endExcused, deleteExcused } = useMizanActions();
+  const { startExcused, endExcused, updateExcused, deleteExcused } = useMizanActions();
   const [scope, setScope] = useState<Scope>('all');
   const [reason, setReason] = useState('');
   const [status, setStatus] = useState<string | null>(null);
 
-  const { open, past } = splitExcused(periods, today);
+  const { open, endingToday, past } = splitExcused(periods, today);
   const scopeLabel = (sc: Scope) => (sc === 'all' ? t('settings.excused.scopeAll') : t('settings.excused.scopeSalahFasting'));
 
   const start = () => {
-    startExcused({ scope, reason: cleanReason(reason) });
+    const cleaned = cleanReason(reason);
+    // A period of this kind ended earlier today: starting again resumes it
+    // (a new one would overlap today, and the store keeps the existing one).
+    const ended = resumableToday(periods, scope, today);
+    if (ended) {
+      updateExcused(ended.id, { end: null, reason: cleaned ?? ended.reason });
+      setStatus(s('excusedResumed'));
+    } else {
+      startExcused({ scope, reason: cleaned });
+      setStatus(null);
+    }
     setReason('');
-    setStatus(null);
+    refreshRemindersSoon();
+  };
+
+  const resume = (id: string) => {
+    updateExcused(id, { end: null });
+    setStatus(s('excusedResumed'));
     refreshRemindersSoon();
   };
 
@@ -93,6 +108,30 @@ export default function ExcusedSettingsScreen() {
               </Text>
             ) : null}
             <Button label={t('settings.excused.end')} onPress={() => end(p.id)} testID="excused-end" />
+          </View>
+        </Card>
+      ))}
+
+      {endingToday.map((p) => (
+        <Card key={p.id} tone="raised" padding="lg" testID={`excused-ending-${p.id}`}>
+          <View style={{ gap: theme.spacing.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, flexWrap: 'wrap' }}>
+              <Badge label={s('excusedEndsToday')} icon="moon" />
+              <Text variant="caption" tone="muted">
+                {s('excusedLength', { count: periodLength(p, today) })}
+              </Text>
+            </View>
+            <Text variant="bodyStrong">{rangeText(p)}</Text>
+            <Text variant="callout">{s('excusedPausing', { scope: scopeLabel(p.scope) })}</Text>
+            <Text variant="callout" tone="muted">
+              {s('excusedEndsTodayNote')}
+            </Text>
+            {p.reason ? (
+              <Text variant="callout" tone="muted">
+                {t('settings.excused.reason')}: {p.reason}
+              </Text>
+            ) : null}
+            <Button label={s('excusedResume')} variant="secondary" icon="moon" onPress={() => resume(p.id)} testID="excused-resume" />
           </View>
         </Card>
       ))}
