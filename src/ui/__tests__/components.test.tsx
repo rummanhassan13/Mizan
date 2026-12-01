@@ -35,6 +35,23 @@ function wrap(ui: React.ReactElement) {
 }
 
 describe('HabitChip', () => {
+  test('long-press is described as undo by default, or as the screen says', async () => {
+    const { rerender } = await wrap(
+      <HabitChip testID="chip" name="Water" categoryKey="body" kind="good" units={0} target={1} done={false} onLongPress={jest.fn()} />,
+    );
+    let chip = screen.getByTestId('chip');
+    expect(chip.props.accessibilityHint).toMatch(/undo/i);
+    expect(chip.props.accessibilityActions).toContainEqual({ name: 'longpress', label: 'Undo' });
+    await rerender(
+      <ThemeProvider preference="light" language="en" haptics={false}>
+        <HabitChip testID="chip" name="Water" categoryKey="body" kind="good" units={0} target={1} done={false} onLongPress={jest.fn()} longPressLabel="More options" longPressHint="Opens options" />
+      </ThemeProvider>,
+    );
+    chip = screen.getByTestId('chip');
+    expect(chip.props.accessibilityHint).toBe('Opens options');
+    expect(chip.props.accessibilityActions).toContainEqual({ name: 'longpress', label: 'More options' });
+  });
+
   test('good habit logs on tap and undoes on long-press', async () => {
     const onPress = jest.fn();
     const onLongPress = jest.fn();

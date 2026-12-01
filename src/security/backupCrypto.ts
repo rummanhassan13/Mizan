@@ -43,7 +43,11 @@ export type BackupCryptoErrorCode =
   | 'not_a_backup'
   | 'unsupported_version'
   | 'damaged'
-  | 'wrong_passphrase_or_damaged';
+  | 'wrong_passphrase_or_damaged'
+  /** The picked file couldn't be read at all (moved, cloud-only, permission). */
+  | 'unreadable'
+  /** The phone has no share sheet to hand the exported file to. */
+  | 'share_unavailable';
 
 const MESSAGES: Record<BackupCryptoErrorCode, string> = {
   weak_passphrase: `Use a passphrase of at least ${MIN_PASSPHRASE_LENGTH} characters.`,
@@ -51,6 +55,8 @@ const MESSAGES: Record<BackupCryptoErrorCode, string> = {
   unsupported_version: 'This backup was made by a newer version of Mizan. Update the app and try again.',
   damaged: 'This backup file is damaged and cannot be opened.',
   wrong_passphrase_or_damaged: "That passphrase doesn't open this backup. Check it and try again. If it's right, the file may be damaged.",
+  unreadable: "This file couldn't be opened. Try picking it again.",
+  share_unavailable: "Sharing isn't available on this phone, so the backup couldn't be saved.",
 };
 
 /** A backup could not be encrypted or opened. `message` is safe to show the user. */

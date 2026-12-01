@@ -51,7 +51,6 @@ const ORDER: Record<MarbleKind, number> = {
  */
 export function buildJar(input: JarInput): Jar {
   const { habits, logs, excused, period, today, hijri } = input;
-  const byId = new Map(habits.map((h) => [h.id, h]));
   const inPeriod = new Set(period.days);
   const index = indexLogs(logs);
   const sizes = unitSizes(period, habits, excused, hijri, index);

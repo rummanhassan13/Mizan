@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import packJson from '../pack.json';
 import { isContentItem, parseContentPack } from '../pack';
 import {
@@ -12,6 +11,24 @@ import {
   tawbahDuas,
   visibleContent,
 } from '../index';
+
+/**
+ * Node's sha256, loaded through process.getBuiltinModule so the test needs no
+ * `node:crypto` import (the project has no @types/node) and bypasses Jest's
+ * module registry.
+ */
+interface NodeHash {
+  update(data: string): NodeHash;
+  digest(encoding: 'hex'): string;
+}
+type ProcessWithBuiltins = NodeJS.Process & { getBuiltinModule?: (id: string) => unknown };
+function createHash(algorithm: 'sha256'): NodeHash {
+  const mod = (process as ProcessWithBuiltins).getBuiltinModule?.('node:crypto') as
+    | { createHash(algorithm: string): NodeHash }
+    | undefined;
+  if (!mod) throw new Error('node:crypto is not available in this Node version');
+  return mod.createHash(algorithm);
+}
 
 const WARNING_WORDS = /\b(hell|fire|punish\w*|torment|doom|chastis\w*|penalt\w*)\b/i;
 const items = getContentPack().items;

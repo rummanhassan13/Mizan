@@ -11,10 +11,16 @@ import type { NewHabitInput } from './types';
  * (onboarding, editor, import) produces habits the engine can trust.
  */
 
+/** Why a habit write was refused; screens show their own translated text per code. */
+export type HabitValidationCode = 'name_required' | 'no_days' | 'kind_locked' | 'count_min';
+
+/** `message` is English, for logs; UI should translate `code`. */
 export class HabitValidationError extends Error {
-  constructor(message: string) {
+  readonly code: HabitValidationCode;
+  constructor(message: string, code: HabitValidationCode) {
     super(message);
     this.name = 'HabitValidationError';
+    this.code = code;
   }
 }
 
@@ -54,7 +60,7 @@ function cleanSchedule(schedule: Schedule | undefined): Schedule {
   if (!schedule) return { type: 'daily' };
   if (schedule.type === 'weekdays') {
     const days = [...new Set(schedule.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b);
-    if (days.length === 0) throw new HabitValidationError('Choose at least one day.');
+    if (days.length === 0) throw new HabitValidationError('Choose at least one day.', 'no_days');
     return days.length === 7 ? { type: 'daily' } : { type: 'weekdays', days };
   }
   return schedule;
@@ -67,7 +73,7 @@ function cleanSchedule(schedule: Schedule | undefined): Schedule {
  */
 export function normaliseHabit(h: HabitRecord): HabitRecord {
   const name = h.name.trim();
-  if (!name) throw new HabitValidationError('A habit needs a name.');
+  if (!name) throw new HabitValidationError('A habit needs a name.', 'name_required');
   const bad = h.kind === 'bad';
   const next: HabitRecord = {
     ...h,
@@ -144,7 +150,7 @@ export function applyHabitPatch(
   ctx: { hasLogs: boolean; habits: readonly HabitRecord[] },
 ): HabitPatch {
   if (patch.kind && patch.kind !== current.kind && ctx.hasLogs) {
-    throw new HabitValidationError('A habit with history cannot switch between good and bad.');
+    throw new HabitValidationError('A habit with history cannot switch between good and bad.', 'kind_locked');
   }
   const merged: HabitRecord = { ...current, ...patch };
   if ('excuseGroup' in patch && !patch.excuseGroup) delete merged.excuseGroup;

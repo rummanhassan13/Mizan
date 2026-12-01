@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS: Settings = deepFreeze({
     },
   },
   moonMarbles: false,
+  ramadanConfirmedYear: null,
+  ramadanPromptDismissedOn: null,
   onboarded: false,
 });
 
@@ -54,6 +56,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** True for a valid `HH:MM` 24-hour clock time. */
@@ -111,6 +114,13 @@ export function mergeSettings(base: Settings, patch: SettingsPatch): Settings {
   }
 
   next.hijriOffset = clampOffset(Number(next.hijriOffset) || 0);
+  const year = Number(next.ramadanConfirmedYear);
+  next.ramadanConfirmedYear =
+    next.ramadanConfirmedYear != null && Number.isInteger(year) && year > 0 ? year : null;
+  next.ramadanPromptDismissedOn =
+    typeof next.ramadanPromptDismissedOn === 'string' && LOCAL_DATE.test(next.ramadanPromptDismissedOn)
+      ? next.ramadanPromptDismissedOn
+      : null;
   if (next.countryCode) next.countryCode = next.countryCode.toUpperCase();
   return next;
 }

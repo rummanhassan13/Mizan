@@ -201,6 +201,12 @@ describe('habits', () => {
     });
     expect(habit).toMatchObject({ name: 'Smoking', targetCount: 1, schedule: { type: 'daily' }, reminders: [{ kind: 'clock', time: '21:00' }] });
     expect(() => t.store.getState().addHabit({ name: ' ', categoryKey: 'body', kind: 'good' })).toThrow(HabitValidationError);
+    expect(() => t.store.getState().addHabit({ name: ' ', categoryKey: 'body', kind: 'good' })).toThrow(
+      expect.objectContaining({ code: 'name_required' }),
+    );
+    expect(() =>
+      t.store.getState().addHabit({ name: 'Fast', categoryKey: 'huquq_allah', kind: 'good', schedule: { type: 'weekdays', days: [] } }),
+    ).toThrow(expect.objectContaining({ code: 'no_days' }));
   });
 
   it('updates habits, keeps kind fixed once logged, and re-shades on a category move', () => {
@@ -211,7 +217,9 @@ describe('habits', () => {
     expect(moved.niyyah).toBe('For Allah');
     expect(moved.shade).not.toBe(water.shade);
     t.store.getState().logDone(quran);
-    expect(() => t.store.getState().updateHabit(quran, { kind: 'bad' })).toThrow(HabitValidationError);
+    expect(() => t.store.getState().updateHabit(quran, { kind: 'bad' })).toThrow(
+      expect.objectContaining({ name: 'HabitValidationError', code: 'kind_locked' }),
+    );
   });
 
   it('archives (keeping history), restores and deletes', () => {

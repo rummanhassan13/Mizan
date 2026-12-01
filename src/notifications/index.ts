@@ -9,3 +9,4 @@ export * from './diff';
 export * from './adapter';
 export * from './background';
 export { inQuietHours, clockMinutes } from './time';
+export * from './sync';

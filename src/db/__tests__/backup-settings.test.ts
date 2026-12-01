@@ -11,6 +11,16 @@ import {
 import { populate } from './repositoryContract';
 
 describe('settings', () => {
+  it('keeps the Ramadan first-day answers and drops malformed ones', () => {
+    expect(DEFAULT_SETTINGS.ramadanConfirmedYear).toBeNull();
+    expect(DEFAULT_SETTINGS.ramadanPromptDismissedOn).toBeNull();
+    const ok = mergeSettings(DEFAULT_SETTINGS, { ramadanConfirmedYear: 1448, ramadanPromptDismissedOn: '2027-02-08' });
+    expect(ok).toMatchObject({ ramadanConfirmedYear: 1448, ramadanPromptDismissedOn: '2027-02-08' });
+    const bad = settingsFromStored({ ramadanConfirmedYear: 'soon', ramadanPromptDismissedOn: 'yesterday' });
+    expect(bad).toMatchObject({ ramadanConfirmedYear: null, ramadanPromptDismissedOn: null });
+    expect(mergeSettings(ok, { ramadanConfirmedYear: null }).ramadanConfirmedYear).toBeNull();
+  });
+
   it('merges one level deep without touching the base', () => {
     const next = mergeSettings(DEFAULT_SETTINGS, {
       prayerAdjustments: { maghrib: 3 },

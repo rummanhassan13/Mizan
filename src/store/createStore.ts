@@ -289,7 +289,7 @@ export function createMizanStore(deps: StoreDeps): MizanStore {
 
       logDone(habitId, count = 1) {
         const n = Math.round(count);
-        if (!Number.isFinite(n) || n < 1) throw new HabitValidationError('Count must be at least 1.');
+        if (!Number.isFinite(n) || n < 1) throw new HabitValidationError('Count must be at least 1.', 'count_min');
         return addLog(habitId, 'done', n);
       },
 

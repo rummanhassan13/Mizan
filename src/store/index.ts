@@ -3,6 +3,8 @@
  * (expo-sqlite, expo-crypto). Tests import the individual modules instead.
  */
 export * from './types';
+/** The data layer's record types (HabitRecord, LogRecord, ExcusedPeriodRecord, Settings…). */
+export type * from '../db/types';
 export * from './selectors';
 export * from './hooks';
 export * from './habitFactory';

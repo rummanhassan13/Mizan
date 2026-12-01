@@ -696,7 +696,7 @@ Regenerating the table:
 - `habitEditor.*`: titleNew/Edit, name, namePlaceholder, nameRequired, category, kind, kindGood/Bad (+Hint), niyyah (+Placeholder, Hint), schedule, scheduleDaily/Weekdays/Sunnah, sunnahMonThu, sunnahWhiteDays, chooseDays, target, targetToggle, targetHint, unit, unitPlaceholder, reminders, remindersHint, noReminders, addReminder, reminderClock, reminderPrayer, reminderAt{time}, reminderAtPrayer{prayer}, reminderAfter/Before{minutes, prayer}, reminderOffset, removeReminder, excuseGroup (+Hint), colour, archive, archiveTitle/Body, unarchive, saved, presetNote
 - `tawbah.*`: title, intro, stepsHeading, `steps.{stop, regret, resolve, restore}.{title, body}`, duaHeading, duaUnavailable, reference{source, reference}, grading{grading}, showTranslation, hideTranslation, confirm, confirmHint, done, noLimit, private
 - `shelf.*`: title "Sent ahead", subtitle, emptyTitle/Body, year, yearHijri, currentJar, jarA11y{label}, emptyNiche
-- `review.*`: title{label}, subtitle, mirrorNote, byCategory, byKind, bestHabit, bestHabitDetail{met, expected}, noBestHabit, resisted(count), tawbah(count), fill{percent}, consistency, muhasabahHeading, muhasabahIntro, `prompts.{helped, hardest, carry}`, answerPlaceholder, sealedOn{date}, stillOpen
+- `review.*`: title{label}, subtitle, mirrorNote, byCategory, byKind, bestHabit, bestHabitDetail{met, expected}, noBestHabit, resisted(count), tawbah(count), fill{percent}, consistency, muhasabahHeading, muhasabahIntro ("A few quiet questions to sit with."; answers are not stored), `prompts.{helped, hardest, carry}`, sealedOn{date}, stillOpen
 - `prayer.*`: title, today, method{method}, asrMethod{asr}, logged, notLogged, now, next, upcoming, markPrayed/unmarkPrayed{prayer}, settingsLink, noLocationTitle/Body, setLocation, adjusted{minutes}, location{place}, differenceNote
 - `dailyCard.*`: title, ayah, hadith, dua, reference, grading, reviewedBy{name}, share, reportIssue, unavailable, translation
 - `onboarding.*`:
@@ -840,3 +840,58 @@ Two cross-folder points:
 - On a font load error, text falls back to the system font, which is an acceptable degradation. Without the Nastaliq font, Urdu looks noticeably different.
 - Every UI component reads `t()`, so screens need `initI18n` to have run first. Isolated tests should call `initI18n('en')` in `beforeAll`.
 - Season lines rely on the caller passing a Hijri date with the user's offset applied. The Eid, Arafah and Ashura lines say what the calendar calculates, not a confirmed moon sighting. Ramadan lines say 'expected' until the user confirms the first day.
+
+
+## Security (src/security)
+
+### Public API
+
+Import from `src/security` (the barrel). Pure pieces that are safe in Jest without native mocks: `lockController.ts`, `lockPolicy.ts`, `pin.ts`, `backupCrypto.ts`, `externalScreen.ts`.
+
+**App lock**
+- `<LockGate onDeleteEverything={deleteAppData}>…</LockGate>`: locks on a cold start and when the app returns after the chosen timeout; a plain cover hides content in the app switcher. Children stay mounted under an opaque overlay, so navigation state survives a lock. Needs `useSafeAreaInsets`, `useTheme` and i18n, so it sits inside those providers (the root layout does this). Pass `deleteAppData` from `src/features/settings/wipeAll`, not `deleteAllData`: the gate wipes the security keys itself after calling it.
+- `isLockEnabled()`, `setPin(pin)`, `clearPin()`, `verifyPin(pin, now?)` → `{ ok: true } | { ok: false, reason: 'wrong' | 'locked_out' | 'not_set', retryInMs, … }`, `pinRetryInMs(now?)`, `resetPinAttempts()`, `getLockSettings()`, `updateLockSettings(patch)` (`{ timeoutMs, biometrics }`).
+- The source of truth for the lock is secure storage (PIN hash and lock settings). `settings.appLockEnabled` / `appLockBiometric` are display-only mirrors kept in step by the lock page and by backup restore.
+- `LOCK_TIMEOUT_OPTIONS_MS`, `DEFAULT_LOCK_TIMEOUT_MS`, `SUSPENDED_GRACE_MS` (10 min), `FREE_ATTEMPTS`, `shouldLockOnReturn`, `lockoutMsAfter`, `PIN_MIN_LENGTH`, `PIN_MAX_LENGTH`, `isValidPin`.
+- `getBiometricStatus()`, `authenticateWithBiometrics({ promptMessage, cancelLabel? })`.
+- Lock state machine: `lockReducer`, `INITIAL_LOCK_STATE`, `onLockConfigChange(fn)`, `notifyLockConfigChanged()`.
+
+**Leaving the app on purpose** (so coming back doesn't lock early)
+- `withAppSuspended(fn)` / `beginAppSuspension()`: for flows whose promise lasts until the user returns (expo-sharing, the document picker).
+- `leavingForExternalScreen()` / `openExternal(fn)` (`src/security/externalScreen.ts`): for `Linking.openURL`, `Linking.openSettings` and React Native `Share.share`, whose promises resolve before the user returns. The suspension is held until the app actually goes to the background. Used by the daily card's share, every "Report an issue" link and every "Open phone settings" button.
+
+**Encrypted backup**
+- `exportBackupFile(data, passphrase, options?)`, options `{ dialogTitle, onProgress, now, deps, scrypt }`: JSON → scrypt (N=2^15) → AES-256-GCM → `.mizan` file → share sheet.
+- `pickBackupFile()` → `{ uri, name, size } | null`; `readBackupFile(file, passphrase, options?)` → the decrypted JSON. Throws `BackupCryptoError` with `code` `unreadable`, `not_a_backup`, `unsupported_version`, `damaged`, `wrong_passphrase_or_damaged` or `share_unavailable`.
+- `encryptBackup`, `decryptBackup`, `parseEnvelope`, `passphraseIssue`, `MIN_PASSPHRASE_LENGTH` (8), `BACKUP_SCRYPT`, `clearBackupExports()`, `backupFileName()`, `setBackupFileIO()` (tests), `BACKUP_FILE_EXTENSION`, `MAX_BACKUP_FILE_BYTES`.
+- Crypto runs on `@noble/hashes` scrypt and `@noble/ciphers` AES-GCM; `setDefaultCryptoDeps()` swaps in Node's crypto for tests. `src/security/__tests__/nobleBackend.test.ts` checks the two backends agree byte for byte (Jest transforms `@noble` via `transformIgnorePatterns` in package.json).
+
+**Wipe**
+- `deleteEverything()`: every secure-store key the module owns plus exported backup files in the cache. The full "delete everything" is `deleteAllData()` in `src/features/settings/wipeAll.ts`: cancel notifications, unregister the background task, `store.deleteEverything()` (database, settings), reset the language, then this.
+
+### Integration notes
+- `app.json` has the `expo-local-authentication` plugin with a `faceIDPermission` string. `expo-document-picker` and `expo-sharing` need no further config. All three are native modules: a development build is required.
+
+
+## App shell and integration (src/app/_layout.tsx, src/boot, index.ts)
+
+- **Entry (`index.ts`, package.json `main`)**: calls `setupNotifications()` (`src/boot/notifications.ts`) before handing over to `expo-router/entry`, so a headless background run (no UI) finds the TaskManager task and its data source.
+- **Root layout** (module scope): `SplashScreen.preventAutoHideAsync()`, `initMizanStore()` in try/catch (a plain error screen shows if the database can't be opened, for example a newer schema), `initI18n(settings.language)`, `setupNotifications()` (idempotent).
+- **Providers**: `GestureHandlerRootView` → `SafeAreaProvider` → `ThemeProvider` (theme, language, reducedMotion, haptics from settings) → `LockGate` → `Stack`. The splash screen hides once `useAppFonts()` is loaded or failed. The status bar follows the theme. If `settings.language` changes underneath the screens (backup restore, delete everything), i18n is moved to it.
+- **Routing gate**: every route except `onboarding/*` sits in `<Stack.Protected guard={settings.onboarded} redirectTo="/onboarding">`. Onboarding is never guarded, so its last step can show the new jar after `completeOnboarding()` and then `router.replace('/(tabs)')` itself. Delete everything flips `onboarded` to false, which removes the protected screens from history and lands on onboarding.
+- **Screen options**: tabs, `habits`, `review/[periodKey]` and `settings/*` are card pushes; `habit/new`, `habit/[id]`, `tawbah/[logId]` and `daily` are full-height modals; `onboarding` has `gestureEnabled: false`. Every screen draws its own header (`headerShown: false`).
+- **Tabs** (`src/app/(tabs)/_layout.tsx`, `Tabs` from `expo-router/js-tabs`): Jar (`index`, `t('jar.title')`, icon `jar`), Prayer (`t('prayer.title')`, `moon`), Shelf (`t('shelf.title')` "Sent ahead", `shelf`), Settings (`t('settings.title')`, `settings`). Themed colours; the bar mirrors in RTL.
+- **Day rollover**: `useAppLifecycle(store)` calls `refreshToday()` on open and on every return to the foreground (first open after midnight rolls the day and seals a finished month); `useToday()` on the jar screen covers midnight while the app stays open.
+- **Notifications**:
+  - `storeNotificationSource` (`src/boot/notifications.ts`) reads the snapshot from the store (`getMizanStore()` opens the database in a headless run, `refreshToday()` first) and persists OS ids with `getRepository().replaceScheduledNotifications()`.
+  - `requestNotificationRefresh()` (`src/notifications/sync.ts`) is the single debounced (1.5 s), never-throwing "re-plan soon". Overlapping refreshes are serialised. The old per-feature helpers (`features/home/reminders`, `features/prayer/reminders`, `features/habits/sync`, `features/settings/sync`) are now re-exports of it.
+  - `watchStoreForReminders(store)` re-plans whenever `settings`, `habits`, `logs` or `excused` change, whatever changed them (screens, backup import, onboarding). `refreshNotificationsNow()` runs on open and foreground.
+  - `registerNotificationRefreshTask()` runs whenever the app is open and onboarded (idempotent), so a permission granted later from Settings also gets the background refresh.
+  - Tapping a notification routes by `data.kind` (`src/boot/notificationRoutes.ts`): `prayer`, `headsUp` and `checkIn` go to `/prayer`; `habit`, `sunnah` and `ramadan` go to the jar.
+  - Exact alarms: `SCHEDULE_EXACT_ALARM` is deliberately not declared. `canScheduleExactAlarms()` returns true when the permission cannot be asked for, so the "Allow exact reminders" rows stay hidden; reminders are scheduled best-effort. Declaring the permission later brings the rows back.
+- **Settings added at integration**: `ramadanConfirmedYear: number | null` and `ramadanPromptDismissedOn: LocalDate | null` (the jar's "Confirm first day" answers). They live in the settings table, so they are backed up and wiped with everything else; the earlier expo-sqlite/kv-store workaround is gone.
+- **Shared helpers**: `src/features/common.ts` holds `CATEGORY_ORDER`, `isFriday`, `nextTickDelay`, `fillTemplate` and `hijriPreview`, which several feature folders had each written; the feature modules re-export them under their old names.
+- **Store barrel**: `src/store` now re-exports the data-layer types (`export type * from '../db/types'`), so `ExcusedPeriodRecord`, `Settings`, `SettingsPatch` etc. come from `src/store` as documented above.
+- **HabitChip**: optional `longPressLabel` / `longPressHint` props describe the long-press for screen readers when it does something other than undo (the jar uses them for its options sheet).
+- **HabitValidationError** now has a `code` (`name_required`, `no_days`, `kind_locked`, `count_min`); the editor shows translated text per code instead of the English `message`.
+- **Icons**: `jar`, `chevronUp` and `archive` were added to `src/ui/Icon`.

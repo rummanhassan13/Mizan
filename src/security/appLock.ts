@@ -11,6 +11,7 @@ import {
   type AttemptState,
   type LockSettings,
 } from './lockPolicy';
+import { notifyLockConfigChanged } from './lockController';
 import { hashPin, isPinRecord, isValidPin, verifyPinHash, type PinRecord } from './pin';
 import { readJson, secureStorage, SECURE_KEYS, writeJson } from './storage';
 
@@ -36,6 +37,7 @@ export async function setPin(pin: string, deps: CryptoDeps = defaultCryptoDeps()
   const record = await hashPin(pin, deps);
   await writeJson(SECURE_KEYS.pin, record);
   await writeJson(SECURE_KEYS.lockAttempts, NO_ATTEMPTS);
+  notifyLockConfigChanged();
 }
 
 /** Removes the PIN and lock preferences, turning the app lock off. */
@@ -44,6 +46,7 @@ export async function clearPin(): Promise<void> {
   await storage.deleteItem(SECURE_KEYS.pin);
   await storage.deleteItem(SECURE_KEYS.lockAttempts);
   await storage.deleteItem(SECURE_KEYS.lockSettings);
+  notifyLockConfigChanged();
 }
 
 export type VerifyPinResult =
@@ -103,5 +106,6 @@ export async function getLockSettings(): Promise<LockSettings> {
 export async function updateLockSettings(patch: Partial<LockSettings>): Promise<LockSettings> {
   const next = normaliseLockSettings({ ...(await getLockSettings()), ...patch });
   await writeJson(SECURE_KEYS.lockSettings, next);
+  notifyLockConfigChanged();
   return next;
 }

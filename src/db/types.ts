@@ -155,6 +155,10 @@ export interface Settings {
   notifications: NotificationPrefs;
   /** v1.1 feature flag for moon marbles. */
   moonMarbles: boolean;
+  /** Hijri year whose first day of Ramadan the user confirmed (stops the "Confirm first day" prompt). */
+  ramadanConfirmedYear: number | null;
+  /** Local date the user last answered "Not here yet" to that prompt (hides it for the day). */
+  ramadanPromptDismissedOn: string | null;
   onboarded: boolean;
 }
 

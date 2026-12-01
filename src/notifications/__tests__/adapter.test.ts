@@ -13,7 +13,7 @@ jest.mock('expo-notifications', () => ({
   setNotificationChannelAsync: jest.fn(async () => null),
   getPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
-  getExactAlarmPermissionsAsync: jest.fn(async () => ({ granted: false })),
+  getExactAlarmPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
   requestExactAlarmPermissionsAsync: jest.fn(async () => ({ granted: true })),
   setNotificationHandler: jest.fn(),
   getAllScheduledNotificationsAsync: jest.fn(async () => [...mockPending.keys()].map((identifier) => ({ identifier }))),
@@ -88,6 +88,9 @@ describe('channels and permission', () => {
     mocked.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied', canAskAgain: false } as never);
     expect(await getNotificationPermission()).toBe('blocked');
     expect(await canScheduleExactAlarms()).toBe(false);
+    // Not declared in the manifest: nothing the user can grant, so no prompt is offered.
+    mocked.getExactAlarmPermissionsAsync.mockResolvedValueOnce({ granted: false, canAskAgain: false } as never);
+    expect(await canScheduleExactAlarms()).toBe(true);
   });
 });
 

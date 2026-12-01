@@ -43,8 +43,12 @@ export interface HabitChipProps {
   /** Bad habits. */
   onResisted?: () => void;
   onSlipped?: () => void;
-  /** Long-press undoes today's latest log. */
+  /** Long-press undoes today's latest log (unless the screen gives it another job). */
   onLongPress?: () => void;
+  /** Screen-reader name of the long-press action; defaults to "Undo". */
+  longPressLabel?: string;
+  /** Screen-reader hint for the long-press; defaults to the undo hint. */
+  longPressHint?: string;
   onMakeTawbah?: () => void;
   disabled?: boolean;
   reducedMotion?: boolean;
@@ -83,6 +87,8 @@ export function HabitChip(props: HabitChipProps) {
     onResisted,
     onSlipped,
     onLongPress,
+    longPressLabel,
+    longPressHint,
     onMakeTawbah,
     disabled,
     reducedMotion,
@@ -202,6 +208,9 @@ export function HabitChip(props: HabitChipProps) {
     </View>
   );
 
+  const lpLabel = longPressLabel ?? t('common.undo');
+  const lpHint = longPressHint ?? t('chip.a11yHintUndo');
+
   const stateLabel = done ? t('chip.a11yDone') : t('chip.a11yNotDone');
   const a11yExtra = [caption, streakText].filter(Boolean).join('. ');
 
@@ -216,8 +225,8 @@ export function HabitChip(props: HabitChipProps) {
         reducedMotion={reducedMotion}
         pressedScale={0.99}
         accessibilityLabel={t('chip.a11yBad', { name, resisted, slipped })}
-        accessibilityHint={onLongPress ? t('chip.a11yHintUndo') : undefined}
-        accessibilityActions={onLongPress ? [{ name: 'longpress', label: t('common.undo') }] : undefined}
+        accessibilityHint={onLongPress ? lpHint : undefined}
+        accessibilityActions={onLongPress ? [{ name: 'longpress', label: lpLabel }] : undefined}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'longpress') onLongPress?.();
         }}
@@ -274,8 +283,8 @@ export function HabitChip(props: HabitChipProps) {
       accessibilityRole="button"
       accessibilityState={{ checked: done, disabled }}
       accessibilityLabel={`${t('chip.a11yGood', { name, state: stateLabel })}${a11yExtra ? ` ${a11yExtra}.` : ''}`}
-      accessibilityHint={onLongPress ? t('chip.a11yHintUndo') : undefined}
-      accessibilityActions={onLongPress ? [{ name: 'activate' }, { name: 'longpress', label: t('common.undo') }] : undefined}
+      accessibilityHint={onLongPress ? lpHint : undefined}
+      accessibilityActions={onLongPress ? [{ name: 'activate' }, { name: 'longpress', label: lpLabel }] : undefined}
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'activate') onPress?.();
         if (e.nativeEvent.actionName === 'longpress') onLongPress?.();

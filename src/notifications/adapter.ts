@@ -88,15 +88,23 @@ export async function requestNotificationPermission(
 }
 
 /**
- * Whether reminders can fire at the exact minute (Android 12+ "Alarms &
- * reminders" access). Without it, Android may deliver them a few minutes late.
+ * False only when the user could allow exact alarms (Android 12+ "Alarms &
+ * reminders") but hasn't, so screens offer the "Allow exact reminders" row
+ * only when it can do something. Without the access Android may deliver
+ * reminders a few minutes late.
+ *
+ * The app does not declare SCHEDULE_EXACT_ALARM today (app.json), so the
+ * permission can't be asked for (`canAskAgain` is false) and this returns
+ * true: reminders are scheduled best-effort and no dead-end row is shown.
+ * Declaring the permission later brings the row back without code changes.
  */
 export async function canScheduleExactAlarms(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
   try {
-    return (await Notifications.getExactAlarmPermissionsAsync()).granted;
+    const r = await Notifications.getExactAlarmPermissionsAsync();
+    return r.granted || !r.canAskAgain;
   } catch {
-    return false;
+    return true;
   }
 }
 
