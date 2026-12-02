@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Mizan Landing Page</title>
+<meta name="description" content="Mizan is a calm Islamic habit tracker. Every good deed drops a glass marble into your monthly jar. Private, offline, in English and Urdu.">
+<meta property="og:title" content="Mizan: every good deed, a marble in your jar">
+<meta property="og:description" content="A calm Islamic habit tracker for salah, Quran and the habits you are building. Private by default. Android beta before Ramadan.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Nastaliq+Urdu:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE  occasion, hushed: a quiet evening in a masjid courtyard, told in a SaaS layout
+   IDEA   the app's own glass jar: every section is a marble, a jar or the shelf
+   PICTURE the jar home screen rising out of a lantern glow, flanked by prayer times and the shelf
+   COLOUR parchment / night teal ground, ink, lantern gold glow, emerald + saffron + turquoise + lapis marbles
+   TYPE   Fraunces (headings, from the app) + Inter (UI)
+   LAYOUT centred hero with email capture, phones beneath; bands of steps, marbles, bento, compare, FAQ, CTA */
+:root{color-scheme:light dark;
+--bg:light-dark(#FBF8F1,#0B262C);--bg2:light-dark(#F3ECDD,#0E2F36);--card:light-dark(#FFFFFF,#123840);
+--ink:light-dark(#1B2430,#F3ECDD);--muted:light-dark(#525B67,#B9C3C0);--faint:light-dark(#7D838B,#8FA19F);
+--line:light-dark(rgba(27,36,48,.10),rgba(243,236,221,.12));--line2:light-dark(rgba(27,36,48,.18),rgba(243,236,221,.22));
+--gold:#C9A24B;--goldText:light-dark(#7A5C16,#E3C27A);--emerald:#1F7A5A;--saffron:#E39B3A;--teal:#2FA4A9;--lapis:#2E4A9E;--ember:#6E1F24;
+--btn:light-dark(#0E2F36,#F3ECDD);--btnInk:light-dark(#F6F0E4,#0E2F36);
+--screen:light-dark(#F6F0E4,#0E2F36);--glassFill:light-dark(#FBF8F2,rgba(255,255,255,.07));--sSurf:light-dark(#FBF7EE,#143C45);--arch:light-dark(#EBDDBB,#1A4650);
+--serif:'Fraunces',Georgia,serif;--sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.02em;line-height:1.05;margin:0}
+h2{font-size:clamp(32px,4.4vw,52px)}
+h3{font-size:22px;line-height:1.2}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto}
+.band{padding-block:clamp(56px,8vw,112px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.lede{font-size:18px;color:var(--muted);max-width:36em}
+.head{display:grid;gap:16px;margin-bottom:clamp(32px,5vw,56px);max-width:720px}
+.head.c{margin-inline:auto;text-align:center;justify-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border-radius:999px;border:0;background:var(--btn);color:var(--btnInk);font:600 15px var(--sans);text-decoration:none;cursor:pointer;white-space:nowrap;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 6px 18px -6px rgba(14,47,54,.5)}
+.btn:focus-visible,.ghost:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.ghost{display:inline-flex;align-items:center;height:48px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);text-decoration:none;font-weight:500;font-size:15px}
+.ghost:hover{background:var(--bg2)}
+/* nav */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;padding:12px max(5vw,16px)}
+.nav .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:20px;padding:8px 8px 8px 16px;border-radius:999px;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font:600 19px var(--serif);text-decoration:none;letter-spacing:-.01em}
+.nav ul{display:flex;gap:26px;list-style:none;margin:0 auto;padding:0;font-size:14.5px;color:var(--muted)}
+.nav ul a{text-decoration:none}.nav ul a:hover{color:var(--ink)}
+.nav .btn{height:40px;padding:0 18px;font-size:14px}
+/* hero */
+.hero{position:relative;text-align:center;padding-top:clamp(32px,5vw,64px);padding-bottom:0;overflow:hidden}
+.glow{position:absolute;left:50%;top:clamp(300px,42vw,470px);width:min(1400px,190vw);aspect-ratio:1.5;transform:translateX(-50%);border-radius:50%;filter:blur(60px);opacity:.9;pointer-events:none;
+background:radial-gradient(closest-side at 50% 42%,rgba(255,236,190,.95),rgba(201,162,75,.75) 28%,rgba(227,155,58,.45) 44%,rgba(47,164,169,.35) 60%,rgba(31,122,90,.22) 72%,transparent 82%)}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:999px;border:1px solid var(--line2);background:var(--card);font-size:14px;color:var(--muted);text-decoration:none}
+.pill b{background:var(--emerald);color:#fff;font-weight:600;font-size:12.5px;padding:3px 10px;border-radius:999px}
+.hero h1{font-size:clamp(42px,6.6vw,84px);max-width:11.5em;margin:20px auto 18px;position:relative}
+.hero .lede{margin:0 auto;position:relative;font-size:clamp(17px,1.7vw,20px)}
+.cap{position:relative;margin:30px auto 0;max-width:520px}.hero .note{margin-inline:-60px}
+.field{display:flex;gap:6px;padding:6px;border-radius:999px;background:var(--card);border:1px solid var(--line2);box-shadow:0 12px 40px -18px rgba(14,47,54,.35)}
+.field input{flex:1;border:0;background:transparent;font:16px var(--sans);color:var(--ink);padding:0 16px;height:48px;border-radius:999px}
+.field input:focus{outline:none}
+.field:focus-within{border-color:var(--gold)}
+.note{margin-top:14px;font-size:14px;color:var(--faint);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px}
+.note span::before{content:"✓ ";color:var(--emerald);font-weight:600}
+.msg{margin-top:12px;font-size:14.5px;min-height:1.4em}
+.msg.ok{color:var(--emerald)}.msg.err{color:#A3343A}
+.stage{position:relative;display:flex;justify-content:center;align-items:flex-end;gap:0;margin-top:clamp(28px,4vw,48px);height:clamp(520px,58vw,640px)}
+.stage .phone{position:relative}
+.stage .side{transform:translateY(70px) scale(.86) rotate(var(--r));opacity:.97}
+.stage .l{--r:-6deg;margin-right:-40px;z-index:1}.stage .r{--r:6deg;margin-left:-40px;z-index:1}
+.stage .main{z-index:2}
+.hero::after{content:"";position:absolute;inset:auto 0 0;height:120px;background:linear-gradient(transparent,var(--bg));z-index:3;pointer-events:none}
+/* phone mockup (replace .screen contents with an <img> of a real screenshot when ready) */
+.phone{width:290px;flex:none;aspect-ratio:9/19.3;border-radius:46px;padding:9px;background:#14181d;box-shadow:0 40px 80px -30px rgba(14,47,54,.55),inset 0 0 0 1.5px #3a4048}
+.screen{position:relative;height:100%;border-radius:38px;overflow:hidden;background:var(--screen);color:var(--ink);text-align:left;font-size:11.5px;line-height:1.35;display:flex;flex-direction:column}
+.screen img{width:100%;height:100%;object-fit:cover}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:12px 22px 4px;font-weight:600;font-size:11.5px}
+.sb i{width:64px;height:18px;border-radius:9px;background:#14181d;position:absolute;left:50%;top:8px;transform:translateX(-50%)}
+.sp{padding:6px 16px;display:grid;gap:8px}
+.hj{font-family:var(--serif);font-size:16px;letter-spacing:-.01em}
+.row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.chipx{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--sSurf);border:1px solid var(--line);font-size:10.5px;font-weight:500;white-space:nowrap}
+.chipx.g{background:color-mix(in srgb,var(--gold) 22%,var(--screen));border-color:transparent;color:var(--goldText)}
+.jarsvg{width:100%;height:auto;display:block}
+.line{font-family:var(--serif);font-size:13px;text-align:center;color:var(--muted)}
+.habit{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:14px;background:var(--sSurf);border:1px solid var(--line)}
+.dot{width:20px;height:20px;border-radius:50%;flex:none}
+.habit .n{flex:1;font-weight:500;font-size:11px}
+.pips{display:flex;gap:3px}.pips u{width:7px;height:7px;border-radius:50%;background:var(--line2)}.pips u.on{background:var(--emerald)}
+.tag{font-size:10px;font-weight:600;padding:3px 7px;border-radius:999px;background:var(--bg2)}
+.tab{margin-top:auto;display:flex;justify-content:space-around;padding:10px 6px 16px;border-top:1px solid var(--line);font-size:9.5px;color:var(--faint)}
+.tab span.on{color:var(--ink);font-weight:600}
+.pr{display:flex;justify-content:space-between;align-items:center;padding:9px 11px;border-radius:13px;background:var(--sSurf);border:1px solid var(--line);font-size:12px}
+.pr.next{background:color-mix(in srgb,var(--emerald) 16%,var(--screen));border-color:color-mix(in srgb,var(--emerald) 40%,transparent)}
+.pr em{font-style:normal;font-variant-numeric:tabular-nums;font-weight:600}
+.ok{color:var(--emerald);font-weight:700}
+.niches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:16px;background:light-dark(#8A5A35,#4A2E1B)}
+.niche{background:light-dark(#5E3B22,#2B1A0F);border-radius:40px 40px 6px 6px;padding:6px 4px 4px;display:grid;justify-items:center}
+.niche small{font-size:9px;color:#E9D9B8;font-family:var(--serif);margin-top:2px}
+.niche.empty{opacity:.55;min-height:90px}
+/* trust strip */
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+.strip div{background:var(--bg);padding:22px 20px;display:flex;gap:12px;align-items:center;font-size:15px;color:var(--muted)}
+.strip strong{display:block;color:var(--ink);font-weight:600}
+.ico{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--bg2)}
+.ico svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.step{border-radius:28px;background:var(--card);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
+.step .vis{height:220px;background:var(--bg2);display:grid;place-items:center;position:relative}
+.step .tx{padding:24px 26px 28px;display:grid;gap:8px}
+.step .tx p{color:var(--muted)}
+.num{font:600 13px var(--sans);color:var(--goldText)}
+/* marbles */
+.mgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:stretch}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mk{display:flex;gap:14px;align-items:flex-start;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
+.mk svg{width:34px;height:34px;flex:none}
+.mk strong{display:block;font-weight:600;margin-bottom:2px}
+.mk p{font-size:14.5px;color:var(--muted)}
+.tawbah{border-radius:28px;padding:clamp(26px,4vw,40px);background:#0E2F36;color:#F3ECDD;display:grid;gap:18px;align-content:start;position:relative;overflow:hidden}
+.tawbah p{color:#B9C3C0}
+.tawbah .orb{position:relative;width:150px;height:150px;margin:8px auto 4px}
+.tawbah .orb svg{position:absolute;inset:0;width:100%;height:100%;transition:opacity 2s ease}
+.tawbah .orb .pearl{opacity:0}
+.tawbah.done .orb .pearl{opacity:1}.tawbah.done .orb .emb{opacity:0}
+.tawbah .halo{position:absolute;inset:-30px;border-radius:50%;background:radial-gradient(closest-side,rgba(244,239,230,.45),transparent);opacity:0;transition:opacity 1s}
+.tawbah.glow .halo{opacity:1}
+.tawbah .btn{background:#F3ECDD;color:#0E2F36;justify-self:center}
+.tawbah .said{text-align:center;font-family:var(--serif);font-size:19px;min-height:1.4em;color:#F3ECDD}
+.stepsT{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;font-size:14px;color:#B9C3C0;padding:0;margin:0;list-style:none}
+.stepsT li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-right:8px;vertical-align:middle}
+/* bento */
+.bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.cell{border-radius:28px;background:var(--card);border:1px solid var(--line);padding:26px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.cell p{color:var(--muted);font-size:15px}
+.s3{grid-column:span 3}.s2{grid-column:span 2}.s4{grid-column:span 4}
+.cell .viz{margin-top:auto;padding-top:18px}
+.big{font:500 clamp(56px,7vw,84px)/1 var(--serif);letter-spacing:-.03em;color:var(--goldText)}
+.mini{display:grid;gap:6px}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-radius:14px;background:var(--bg2);font-size:14.5px}
+.sw{width:42px;height:24px;border-radius:12px;background:var(--emerald);position:relative;flex:none}.sw::after{content:"";position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.sw.off{background:var(--line2)}.sw.off::after{right:auto;left:3px}
+.streak{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.streak span{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8FE0B8,#1F7A5A 60%,#0F4A36)}
+.ur{font-family:'Noto Nastaliq Urdu',serif;font-size:24px;line-height:2.1;direction:rtl}
+.lang{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 16px;border-radius:14px;background:var(--bg2)}
+.pin{display:flex;gap:12px;justify-content:center;padding:16px;border-radius:14px;background:var(--bg2)}
+.pin i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink)}.pin i.f{background:var(--ink)}
+/* compare */
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-radius:28px;overflow:hidden;border:1px solid var(--line)}
+.cmp>div{padding:clamp(24px,4vw,40px);display:grid;gap:18px;align-content:start}
+.cmp .them{background:var(--bg2)}.cmp .us{background:#0E2F36;color:#F3ECDD}
+.cmp h3{font-size:24px}
+.cmp ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.cmp li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:16px}
+.cmp .them li{color:var(--muted)}.cmp .them li::before{content:"×";color:var(--faint);font-weight:600}
+.cmp .us li::before{content:"✓";color:var(--gold);font-weight:700}
+/* faq */
+.faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,5vw,72px);align-items:start}
+details{border-bottom:1px solid var(--line);padding:4px 0}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;padding:18px 0;font-weight:600;font-size:17px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-weight:400;font-size:22px;line-height:1;color:var(--faint);transition:transform .2s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{color:var(--muted);padding:0 0 20px;max-width:40em}
+/* final cta */
+.final{position:relative;overflow:hidden;border-radius:36px;background:#0E2F36;color:#F3ECDD;text-align:center;padding:clamp(48px,7vw,88px) clamp(20px,5vw,48px)}
+.final .glow{top:62%;opacity:.55}
+.final h2{position:relative;max-width:12em;margin:0 auto 16px}
+.final .lede{position:relative;color:#C9D2CF;margin:0 auto}
+.final .field{background:#F3ECDD;border-color:transparent}.final .field input{color:#1B2430}
+.final .btn{background:#0E2F36;color:#F3ECDD}
+.final .note{color:#A9B6B3}
+footer{padding-block:40px 56px;padding-left:max(5vw,16px);padding-right:max(5vw,16px);color:var(--faint);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:28px}
+footer nav{display:flex;gap:24px;flex-wrap:wrap}footer a{text-decoration:none}footer a:hover{color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:960px){.nav ul{display:none}.nav .in{justify-content:space-between}.stage .side{display:none}.steps{grid-template-columns:minmax(0,1fr)}.step .vis{height:180px}.mgrid,.faq{grid-template-columns:minmax(0,1fr)}.s3,.s2,.s4{grid-column:span 6}.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:620px) and (max-width:960px){.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.step .tx{padding:20px}.s2{grid-column:span 3}.bento .s2:last-child{grid-column:span 6}}
+@media(max-width:600px){.hero .note{margin-inline:0}.stage{height:560px}.phone{width:270px}.legend{grid-template-columns:minmax(0,1fr)}.cmp{grid-template-columns:minmax(0,1fr)}.field{flex-direction:column;border-radius:26px}.field input{text-align:center}.field .btn{width:100%}.strip div{padding:16px 12px;font-size:14px;flex-direction:column;align-items:flex-start;gap:8px}.stepsT{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tawbah .orb svg,.tawbah .halo{transition:none}.btn{transition:none}}
+</style>
+</head>
+<body>
+<!-- shared marble gradients, filled in by script -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+
+<header class="nav">
+  <div class="in">
+    <a class="logo" href="#top" aria-label="Mizan home">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 26V13C4 7 9 3 14 1c5 2 10 6 10 12v13z" fill="var(--ink)"/><circle cx="14" cy="18" r="5.5" fill="url(#m-gold)"/></svg>
+      Mizan
+    </a>
+    <ul>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#marbles">The marbles</a></li>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#faq">FAQ</a></li>
+    </ul>
+    <a class="btn" href="#join">Join the beta</a>
+  </div>
+</header>
+
+<main id="top">
+<section class="band hero">
+  <div class="glow" aria-hidden="true"></div>
+  <a class="pill" href="#join"><b>Android beta</b><span class="countdown">Launching before Ramadan</span></a>
+  <h1>Every good deed, a marble in your jar.</h1>
+  <p class="lede">Mizan is a calm Islamic habit tracker. Log salah, Quran and the habits you are building with one tap, and watch the month fill with glass. Slips can be turned to pearl.</p>
+  <form class="cap" id="join" data-form novalidate>
+    <label class="sr" for="email-top">Email address</label>
+    <div class="field"><input id="email-top" type="email" name="email" placeholder="you@example.com" autocomplete="email" required><button class="btn" type="submit">Join the beta</button></div>
+    <p class="msg" role="status" aria-live="polite"></p>
+    <div class="note"><span>No account needed</span><span>Your data stays on your phone</span><span>English and Urdu</span></div>
+  </form>
+
+  <div class="stage" aria-label="Screens from the Mizan app">
+    <!-- Prayer times -->
+    <div class="phone side l"><div class="screen">
+      <div class="sb"><span>2:55</span><i></i><span>●●●</span></div>
+      <div class="sp" style="gap:7px">
+        <div class="hj" style="font-size:20px;margin:6px 0 2px">Prayer times</div>
+        <div style="color:var(--faint);font-size:10.5px">Tuesday 1 December · Karachi</div>
+        <div class="pr"><span>Fajr</span><span><em>5:36</em> <span class="ok">✓</span></span></div>
+        <div class="pr" style="opacity:.6"><span>Sunrise</span><em>6:56</em></div>
+        <div class="pr"><span>Dhuhr</span><span><em>12:20</em> <span class="ok">✓</span></span></div>
+        <div class="pr next"><span><b>Asr</b> · in 1h 12m</span><em>4:07</em></div>
+        <div class="pr"><span>Maghrib</span><em>5:42</em></div>
+        <div class="pr"><span>Isha</span><em>7:02</em></div>
+        <div style="color:var(--faint);font-size:10px;margin-top:4px">Karachi method · Hanafi Asr · calculated on this phone</div>
+      </div>
+      <div class="tab"><span>Jar</span><span class="on">Prayer</span><span>Sent ahead</span><span>Settings</span></div>
+    </div></div>
+
+    <!-- Jar home -->
+    <div class="phone main"><div class="screen">
+      <div class="sb"><span>2:55</span><i></i><span>●●●</span></div>
+      <div class="sp">
+        <div class="row" style="margin-top:4px"><div><div class="hj">21 Jumada al-Akhirah 1448</div><div style="color:var(--faint);font-size:10.5px">Tuesday 1 December</div></div></div>
+        <div class="row" style="justify-content:flex-start"><span class="chipx">Asr in 1h 12m</span><span class="chipx g">69 days to Ramadan</span></div>
+        <svg class="jarsvg" data-jar='{"seed":7,"fill":0.56,"r":6.4,"slip":1,"pearl":2}' viewBox="0 0 200 250" role="img" aria-label="A glass jar a little over half full of coloured marbles"></svg>
+        <div class="line">Half full. Small and steady.</div>
+        <div class="habit"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#8FE0B8,#1F7A5A 60%)"></span><span class="n">Five daily salah</span><span class="pips"><u class="on"></u><u class="on"></u><u></u><u></u><u></u></span></div>
+        <div class="habit"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#9EE0C0,#2E9E6F 60%)"></span><span class="n">Quran · 2 pages</span><span class="tag">1 / 2</span></div>
+        <div class="habit"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#BFF0EE,#2FA4A9 60%)"></span><span class="n">Water</span><span class="tag">5 / 8</span></div>
+        <div class="habit"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#C8D4F4,#2E4A9E 60%)"></span><span class="n">Doomscrolling</span><span class="tag">Resisted</span><span class="tag">Slipped</span></div>
+      </div>
+      <div class="tab"><span class="on">Jar</span><span>Prayer</span><span>Sent ahead</span><span>Settings</span></div>
+    </div></div>
+
+    <!-- Shelf -->
+    <div class="phone side r"><div class="screen">
+      <div class="sb"><span>2:55</span><i></i><span>●●●</span></div>
+      <div class="sp">
+        <div class="hj" style="font-size:20px;margin:6px 0 0">Sent ahead</div>
+        <div style="color:var(--faint);font-size:10.5px;margin-bottom:4px">Your sealed jars, month by month.</div>
+        <div style="font-weight:600;font-size:11px">2026</div>
+        <div class="niches">
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":3,"fill":0.62,"r":9,"cork":1}' viewBox="0 0 200 250"></svg><small>Aug</small></div>
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":11,"fill":0.78,"r":9,"cork":1}' viewBox="0 0 200 250"></svg><small>Sep</small></div>
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":5,"fill":0.71,"r":9,"cork":1}' viewBox="0 0 200 250"></svg><small>Oct</small></div>
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":9,"fill":0.88,"r":9,"cork":1}' viewBox="0 0 200 250"></svg><small>Nov</small></div>
+          <div class="niche empty"></div>
+          <div class="niche empty"></div>
+        </div>
+        <div class="habit" style="margin-top:4px"><span class="n">November review: 214 marbles, best habit Morning adhkar</span></div>
+      </div>
+      <div class="tab"><span>Jar</span><span>Prayer</span><span class="on">Sent ahead</span><span>Settings</span></div>
+    </div></div>
+  </div>
+</section>
+
+<section class="strip" aria-label="Highlights">
+  <div><span class="ico"><svg viewBox="0 0 24 24"><path d="M9 11V6a3 3 0 0 1 6 0v8"/><path d="M6 14a6 6 0 0 0 12 0v-3"/></svg></span><p><strong>One tap to log</strong>Long-press to undo</p></div>
+  <div><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/></svg></span><p><strong>Works offline</strong>Prayer times on your phone</p></div>
+  <div><span class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><p><strong>No account, no ads</strong>Nothing leaves your phone</p></div>
+  <div><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h10M9 4v2M6 6c0 4 3 7 7 8"/><path d="M12 20l4-9 4 9M13.5 17h5"/></svg></span><p><strong>English and اردو</strong>Full right-to-left layout</p></div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="head"><h2>One jar a month. Nothing to manage.</h2><p class="lede">No charts, no dashboards. You open the app to a jar, tap what you did, and the glass tells the story of your month.</p></div>
+    <div class="steps">
+      <article class="step">
+        <div class="vis"><div class="mini" style="width:min(250px,80%)">
+          <div class="habit" style="background:var(--card)"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#8FE0B8,#1F7A5A 60%)"></span><span class="n" style="font-size:14px">Five daily salah</span></div>
+          <div class="habit" style="background:var(--card)"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#FFD9A0,#E39B3A 60%)"></span><span class="n" style="font-size:14px">Call my parents</span></div>
+          <div class="habit" style="background:var(--card)"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#BFF0EE,#2FA4A9 60%)"></span><span class="n" style="font-size:14px">Sleep on time</span></div>
+        </div></div>
+        <div class="tx"><span class="num">Step 1</span><h3>Pick your habits</h3><p>Start from presets across four areas: rights of Allah, rights of people, your body as a trust, and knowledge. Add a niyyah to each one.</p></div>
+      </article>
+      <article class="step">
+        <div class="vis"><svg viewBox="0 0 200 250" style="height:190px" class="jarsvg" data-jar='{"seed":21,"fill":0.3,"r":9,"drop":1}'></svg></div>
+        <div class="tx"><span class="num">Step 2</span><h3>Tap, and a marble drops</h3><p>Each deed falls into the jar with a soft glass clink and a light tap. Count habits like water or pages drop one marble when you reach your target.</p></div>
+      </article>
+      <article class="step">
+        <div class="vis"><div class="niches" style="width:min(230px,80%);grid-template-columns:repeat(3,1fr)">
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":4,"fill":0.7,"r":10,"cork":1}' viewBox="0 0 200 250"></svg><small>Sep</small></div>
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":8,"fill":0.82,"r":10,"cork":1}' viewBox="0 0 200 250"></svg><small>Oct</small></div>
+          <div class="niche"><svg class="jarsvg" data-jar='{"seed":2,"fill":0.9,"r":10,"cork":1}' viewBox="0 0 200 250"></svg><small>Nov</small></div>
+        </div></div>
+        <div class="tx"><span class="num">Step 3</span><h3>Send the month ahead</h3><p>On the 1st your jar is corked, labelled and placed on the shelf. Open any month to see your best habit and a few questions for reflection.</p></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="marbles" style="background:var(--bg2)">
+  <div class="wrap">
+    <div class="head"><h2>Seven kinds of marble. One honest jar.</h2><p class="lede">The jar shows effort, intention and turning back, so a hard day still leaves something in the glass.</p></div>
+    <div class="mgrid">
+      <div class="legend" id="legend"></div>
+      <div class="tawbah" id="tawbah">
+        <h3 style="font-size:26px">Mercy over guilt</h3>
+        <p>A slip drops a dark ember marble. Make tawbah and it slowly brightens into a white pearl, and the haze on the glass lifts. There is no limit.</p>
+        <div class="orb"><div class="halo"></div>
+          <svg class="emb" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="url(#m-ember)"/><ellipse cx="36" cy="32" rx="12" ry="7" fill="#fff" opacity=".35" transform="rotate(-30 36 32)"/></svg>
+          <svg class="pearl" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="url(#m-pearl)"/><ellipse cx="36" cy="32" rx="12" ry="7" fill="#fff" opacity=".8" transform="rotate(-30 36 32)"/></svg>
+        </div>
+        <p class="said" aria-live="polite">One slip doesn’t empty the jar.</p>
+        <button class="btn" type="button" id="tawbahBtn">Make tawbah</button>
+        <ul class="stepsT"><li>Stop</li><li>Regret</li><li>Resolve not to return</li><li>Restore others’ rights</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="wrap">
+    <div class="head"><h2>Built around your day, your masjid and your seasons.</h2></div>
+    <div class="bento">
+      <div class="cell s3">
+        <h3>Prayer times that match your masjid</h3>
+        <p>Calculated on your phone with your method, Hanafi or standard Asr, and minute adjustments per prayer. Gentle “did you pray?” check-ins log each salah.</p>
+        <div class="viz mini">
+          <div class="pr" style="font-size:14px"><span>Fajr</span><span><em>5:36</em> <span class="ok">✓</span></span></div>
+          <div class="pr next" style="font-size:14px"><span><b>Asr</b> · in 1h 12m</span><em>4:07</em></div>
+        </div>
+      </div>
+      <div class="cell s3">
+        <h3>Ready for Ramadan</h3>
+        <p>A countdown on your jar, plus fasting, taraweeh and daily juz presets. Confirm the first day and Hijri dates follow your local moon sighting.</p>
+        <div class="viz" style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span class="big" id="days">69</span><span style="color:var(--muted)">days to Ramadan 1448<br><small style="color:var(--faint)">Expected, subject to moon sighting</small></span></div>
+      </div>
+      <div class="cell s2">
+        <h3>Gold for consistency</h3>
+        <p>Seven days in a row on one habit earns a gold marble. A missed day is never punished.</p>
+        <div class="viz streak"><span></span><span></span><span></span><span></span><span></span><span></span><svg width="34" height="34" viewBox="0 0 100 100" aria-label="Gold marble"><circle cx="50" cy="50" r="46" fill="url(#m-gold)"/><ellipse cx="36" cy="32" rx="12" ry="7" fill="#fff" opacity=".7" transform="rotate(-30 36 32)"/></svg></div>
+      </div>
+      <div class="cell s2">
+        <h3>Excused days</h3>
+        <p>Pause salah and fasting habits for menstruation, illness or travel. No streak breaks, and the reason stays private.</p>
+        <div class="viz mini"><div class="toggle">Salah and fasting <span class="sw"></span></div><div class="toggle">All habits <span class="sw off"></span></div></div>
+      </div>
+      <div class="cell s2">
+        <h3>In your language</h3>
+        <p>Every screen in English and Urdu, with Nastaliq type and full right-to-left layout.</p>
+        <div class="viz lang"><span style="font-family:var(--serif);font-size:20px">Mizan</span><span class="ur" lang="ur">میزان</span></div>
+      </div>
+      <div class="cell s4">
+        <h3>Reminders that know you already did it</h3>
+        <p>Anchor any habit to a clock time or a prayer, like “after Fajr”. Reminders skip themselves when the habit is already logged, and Sunnah nudges for Mondays, Thursdays and the white days are yours to switch on.</p>
+        <div class="viz" style="display:flex;gap:10px;flex-wrap:wrap"><span class="chipx" style="font-size:14px;padding:8px 14px">Morning adhkar · after Fajr</span><span class="chipx" style="font-size:14px;padding:8px 14px">Quran · after Isha</span><span class="chipx" style="font-size:14px;padding:8px 14px">Walk · 6:00 pm</span></div>
+      </div>
+      <div class="cell s2">
+        <h3>Locked and private</h3>
+        <p>PIN or fingerprint lock, an encrypted backup you export yourself, and one button to delete everything.</p>
+        <div class="viz pin" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i></i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <div class="head"><h2>A habit app that remembers why you started.</h2><p class="lede">Most trackers run on guilt and comparison. Mizan is built on niyyah, tawbah and small deeds done consistently.</p></div>
+    <div class="cmp">
+      <div class="them"><h3>Typical streak apps</h3><ul><li>Miss one day and your streak resets to zero</li><li>Red marks and broken chains for bad days</li><li>Leaderboards, public counts and badges to share</li><li>An account, ads, and your habits on someone’s server</li></ul></div>
+      <div class="us"><h3>Mizan</h3><ul><li>Gold marbles reward consistency, and a miss costs nothing</li><li>Slips can be turned to pearl through tawbah</li><li>No leaderboards, and nothing about slips can be shared</li><li>No account, no ads, no analytics. Everything stays on your phone</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq" style="background:var(--bg2)">
+  <div class="wrap faq">
+    <div class="head" style="margin:0"><h2>Questions, answered.</h2><p class="lede">Something else on your mind? Join the beta and reply to the welcome email.</p></div>
+    <div>
+      <details open><summary>When can I start using Mizan?</summary><p>The Android beta is open for sign-ups now. The full release is planned for Sha’ban, before Ramadan 1448, which is expected around 8 February 2027, subject to moon sighting.</p></details>
+      <details><summary>Is it available on iPhone?</summary><p>Mizan is Android first. An iOS version is on the roadmap after launch. Join the list and we will tell you when it is ready.</p></details>
+      <details><summary>Will the prayer times match my local masjid?</summary><p>Times are calculated on your phone from your location or city. You choose the calculation method, Hanafi or standard Asr and a high-latitude rule, and you can shift each prayer by a few minutes to match your masjid’s timetable.</p></details>
+      <details><summary>Where does the Quran and hadith content come from?</summary><p>Every ayah, hadith and dua in the app carries its source and reference, and hadith carry their grading. Each item is reviewed by a qualified person before it appears. Nothing religious in Mizan is written by AI.</p></details>
+      <details><summary>What happens to my data?</summary><p>There is no account and there are no ads, and Mizan sends no analytics about your habits. Your habits and logs are stored only on your phone, and Android cloud backup is switched off. If you want a backup, you export an encrypted file yourself. You can lock the app with a PIN or fingerprint and delete everything at any time.</p></details>
+      <details><summary>What about days I can’t pray or fast?</summary><p>Turn on excused days for menstruation, postnatal bleeding, illness or travel. Paused habits drop nothing and break nothing, and dhikr and dua habits can carry on.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap final">
+    <div class="glow" aria-hidden="true"></div>
+    <h2>Start your first jar before Ramadan.</h2>
+    <p class="lede">Join the Android beta and be among the first to fill a jar. <span class="countdown2"></span></p>
+    <form class="cap" data-form novalidate>
+      <label class="sr" for="email-end">Email address</label>
+      <div class="field"><input id="email-end" type="email" name="email" placeholder="you@example.com" autocomplete="email" required><button class="btn" type="submit">Join the beta</button></div>
+      <p class="msg" role="status" aria-live="polite"></p>
+      <div class="note"><span>No account needed</span><span>Private by default</span><span>Unsubscribe anytime</span></div>
+    </form>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="logo" href="#top"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 26V13C4 7 9 3 14 1c5 2 10 6 10 12v13z" fill="var(--ink)"/><circle cx="14" cy="18" r="5.5" fill="url(#m-gold)"/></svg>Mizan</a>
+    <nav><a href="#how">How it works</a><a href="#features">Features</a><a href="#faq">FAQ</a><a href="privacy.html">Privacy policy</a></nav>
+    <span>© 2026 Mizan</span>
+  </div>
+</footer>
+
+<script>
+{
+  /* Set this to your form backend (Formspree, Buttondown, a Google Apps Script, your own API).
+     It receives a POST with JSON {email, source}. Until it is set, the form says it isn't connected. */
+  const FORM_ENDPOINT = '';
+  const RAMADAN = Date.UTC(2027, 1, 8); // 1 Ramadan 1448, Umm al-Qura; local sighting may differ
+
+  /* marble gradients */
+  const tones = {
+    e1:['#B9EBD2','#1F7A5A','#0F4A36'], e2:['#C2F0D8','#2E9E6F','#145C43'], e3:['#D2F5E2','#4DBF8A','#1F7A5A'],
+    s1:['#FFE6BF','#E39B3A','#B5651B'], s2:['#FFF0D6','#F2B45A','#C77E22'],
+    t1:['#D6F6F4','#2FA4A9','#16656B'], t2:['#E2FAF8','#4FC3C4','#1F7F86'],
+    l1:['#D3DDF6','#2E4A9E','#1A2B60'], l2:['#DDE5F8','#4766BF','#22377A'],
+    gold:['#FFF4CF','#D9B35A','#8E6B1E'], ember:['#C5646A','#6E1F24','#3A0E12'],
+    pearl:['#FFFFFF','#F4EFE6','#CFC6B4'], crystal:['#FFFFFF','#E8F4F6','#A9CDD3']
+  };
+  document.getElementById('defs').innerHTML = Object.entries(tones).map(([k,[a,b,c]]) =>
+    `<radialGradient id="m-${k}" cx="36%" cy="32%" r="70%"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient>`).join('') +
+    `<linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".25" stop-color="#fff" stop-opacity=".12"/><stop offset=".8" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient>`;
+
+  const pool = ['e1','e1','e2','e3','e1','e2','s1','s2','s1','t1','t2','t1','l1','l2','crystal'];
+  const JAR = 'M62 34 h76 v14 c0 6 30 14 30 46 v120 c0 16 -12 26 -28 26 h-80 c-16 0 -28 -10 -28 -26 v-120 c0 -32 30 -40 30 -46 z';
+  const ARCH = 'M14 250 V112 C14 56 62 20 100 4 C138 20 186 56 186 112 V250 Z';
+
+  function drawJar(svg){
+    const o = JSON.parse(svg.dataset.jar);
+    let s = o.seed * 99991 % 2147483647 || 1;
+    const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+    const r = o.r, L = 42 + r, R = 158 - r, B = 236 - r, T = 236 - o.fill * 176;
+    const dx = r * 2.02, dy = r * 1.75;
+    const inside = (x, y) => { const c = 26; // rounded bottom corners
+      if (y > 236 - c && (x < 42 + c || x > 158 - c)) { const cx = x < 100 ? 42 + c : 158 - c; return Math.hypot(x - cx, y - (236 - c)) <= c - r; }
+      return x >= L && x <= R; };
+    const pts = [];
+    for (let row = 0, y = B; y > T; row++, y -= dy)
+      for (let x = L + (row % 2 ? r : 0); x <= R + 0.1; x += dx) {
+        const jx = x + (rnd() - .5) * r * .35, jy = y + (rnd() - .5) * r * .3;
+        if (inside(jx, jy)) pts.push([jx, jy]);
+      }
+    const kinds = pts.map(() => { const v = rnd(); return v < .06 ? 'gold' : pool[Math.floor(rnd() * pool.length)]; });
+    if (o.slip) kinds[Math.floor(pts.length * .62)] = 'ember';
+    for (let i = 0; i < (o.pearl || 0); i++) kinds[Math.floor(pts.length * (.25 + i * .3))] = 'pearl';
+    const m = pts.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * (.9 + rnd() * .12)).toFixed(1)}" fill="url(#m-${kinds[i]})"/><circle cx="${(x - r * .32).toFixed(1)}" cy="${(y - r * .36).toFixed(1)}" r="${(r * .24).toFixed(1)}" fill="#fff" opacity=".55"/>`).join('');
+    const drop = o.drop ? `<circle cx="100" cy="${T - 22}" r="${r}" fill="url(#m-e1)"/><circle cx="${100 - r * .32}" cy="${T - 22 - r * .36}" r="${r * .24}" fill="#fff" opacity=".6"/><path d="M100 ${T - 52} v14 M92 ${T - 48} l3 8 M108 ${T - 48} l-3 8" stroke="var(--goldText)" stroke-width="2" stroke-linecap="round" opacity=".6"/>` : '';
+    const arch = o.cork ? '' : `<path d="${ARCH}" fill="var(--arch)"/>`;
+    const cork = o.cork ? `<rect x="66" y="16" width="68" height="26" rx="6" fill="#B07D4F"/><rect x="66" y="16" width="68" height="8" rx="4" fill="#C9965F"/>` : '';
+    svg.innerHTML = arch + `<path d="${JAR}" fill="${o.cork ? 'rgba(255,255,255,.10)' : 'var(--glassFill)'}" opacity=".9"/>` + m + drop +
+      `<path d="${JAR}" fill="url(#glass)" stroke="${o.cork ? 'rgba(255,255,255,.55)' : 'var(--line2)'}" stroke-width="2.5"/><path d="M48 110 v90" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5"/>` + cork;
+  }
+  document.querySelectorAll('[data-jar]').forEach(drawJar);
+
+  /* marble legend (copy from the app's own strings) */
+  const legend = [
+    ['e1','Good deed','A good habit done for the day.'],
+    ['e3','Intended','You meant to, and it didn’t happen. The intention still counts here.',.62],
+    ['crystal','Resisted','You held back from a habit you’re leaving.'],
+    ['ember','Slipped','A slip. Tawbah can turn it to pearl.'],
+    ['pearl','Tawbah','A slip you turned back from, now pearl.'],
+    ['gold','Gold','Seven days in a row on one habit.']
+  ];
+  document.getElementById('legend').innerHTML = legend.map(([k, n, d, sc = 1]) =>
+    `<div class="mk"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="${44 * sc}" fill="url(#m-${k})" ${sc < 1 ? 'opacity=".7"' : ''}/><ellipse cx="${50 - 14 * sc}" cy="${50 - 18 * sc}" rx="${12 * sc}" ry="${7 * sc}" fill="#fff" opacity=".6" transform="rotate(-30 ${50 - 14 * sc} ${50 - 18 * sc})"/></svg><div><strong>${n}</strong><p>${d}</p></div></div>`).join('') +
+    `<div class="mk" style="grid-column:1/-1"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="url(#m-pearl)" opacity=".9"/><circle cx="50" cy="50" r="46" fill="url(#m-crystal)" opacity=".5"/></svg><div><strong>Moon <span style="font-weight:400;color:var(--faint)">· coming after launch</span></strong><p>Every scheduled day of the month met on one habit. A large pale marble that settles on top.</p></div></div>`;
+
+  /* tawbah demo */
+  const tb = document.getElementById('tawbah'), btn = document.getElementById('tawbahBtn'), said = tb.querySelector('.said');
+  btn.addEventListener('click', () => {
+    if (tb.classList.contains('done')) { tb.classList.remove('done', 'glow'); said.textContent = 'One slip doesn’t empty the jar.'; btn.textContent = 'Make tawbah'; return; }
+    tb.classList.add('glow'); setTimeout(() => tb.classList.add('done'), 300);
+    setTimeout(() => { tb.classList.remove('glow'); said.textContent = 'The ember is pearl. Begin again, gently.'; btn.textContent = 'Show again'; }, 2200);
+  });
+
+  /* Ramadan countdown */
+  const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((RAMADAN - today) / 864e5);
+  if (days > 0) {
+    const txt = `Ramadan in ${days} day${days === 1 ? '' : 's'}`;
+    document.querySelector('.countdown').textContent = `${txt} · join early`;
+    document.getElementById('days').textContent = days;
+    document.querySelector('.countdown2').textContent = `${txt}, expected and subject to moon sighting.`;
+  }
+
+  /* email capture */
+  document.querySelectorAll('[data-form]').forEach((f, i) => f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = f.querySelector('input'), msg = f.querySelector('.msg'), b = f.querySelector('button');
+    const email = input.value.trim();
+    msg.className = 'msg';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.classList.add('err'); msg.textContent = 'Please enter a valid email address.'; input.focus(); return; }
+    if (!FORM_ENDPOINT) { msg.classList.add('err'); msg.textContent = 'Sign-ups open soon. This form isn’t connected yet.'; return; }
+    b.disabled = true; b.textContent = 'Joining…';
+    try {
+      const res = await fetch(FORM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email, source: i ? 'footer' : 'hero' }) });
+      if (!res.ok) throw new Error(res.status);
+      msg.classList.add('ok'); msg.textContent = 'You’re on the list. Watch your inbox for the beta invite.'; input.value = '';
+    } catch { msg.classList.add('err'); msg.textContent = 'That didn’t go through. Please try again in a moment.'; }
+    b.disabled = false; b.textContent = 'Join the beta';
+  }));
+}
+</script>
+</body>
+</html>
